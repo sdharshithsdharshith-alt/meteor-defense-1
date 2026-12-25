@@ -45,6 +45,17 @@
 
         <main class="battlefield-frame">
             <canvas id="gameCanvas" width="800" height="600"></canvas>
+            <div class="result-overlay" id="resultOverlay" hidden>
+                <div class="result-card">
+                    <h2 id="resultTitle">LEVEL COMPLETE!</h2>
+                    <p id="resultMessage"></p>
+                    <p class="result-score">Final Score: <span id="resultScore">0</span></p>
+                    <div class="result-actions">
+                        <button type="button" class="action-btn" id="overlayNextBtn" hidden>Continue to Level 2</button>
+                        <button type="button" class="action-btn secondary" id="overlayRestartBtn">Restart Level</button>
+                    </div>
+                </div>
+            </div>
         </main>
 
         <footer class="hud-bottom" aria-label="Defense Controls">

@@ -550,6 +550,20 @@ function setupDefenseInteraction() {
         });
     }
 
+    const overlayNextBtn = document.getElementById('overlayNextBtn');
+    if (overlayNextBtn) {
+        overlayNextBtn.addEventListener('click', () => {
+            resetLevel(2);
+        });
+    }
+
+    const overlayRestartBtn = document.getElementById('overlayRestartBtn');
+    if (overlayRestartBtn) {
+        overlayRestartBtn.addEventListener('click', () => {
+            resetLevel(currentLevel);
+        });
+    }
+
     const pauseBtn = document.getElementById('pauseBtn');
     if (pauseBtn) {
         pauseBtn.addEventListener('click', () => {
@@ -930,6 +944,37 @@ function setGameState(nextState) {
     }
 
     setNextLevelButtonVisible(gameState === GAME_STATES.WON && currentLevel === 1);
+    updateResultOverlay();
+}
+
+function updateResultOverlay() {
+    const overlay = document.getElementById('resultOverlay');
+    if (!overlay) return;
+
+    const isResult = gameState === GAME_STATES.WON || gameState === GAME_STATES.LOST;
+    overlay.hidden = !isResult;
+    if (!isResult) return;
+
+    const card = overlay.querySelector('.result-card');
+    const titleEl = document.getElementById('resultTitle');
+    const msgEl = document.getElementById('resultMessage');
+    const scoreEl = document.getElementById('resultScore');
+    const nextBtn = document.getElementById('overlayNextBtn');
+
+    const won = gameState === GAME_STATES.WON;
+    if (card) card.classList.toggle('lost', !won);
+    if (titleEl) titleEl.textContent = won ? `LEVEL ${currentLevel} COMPLETE!` : 'DEFENSE FAILED!';
+    if (msgEl) {
+        msgEl.textContent = won
+            ? (currentLevel === 1
+                ? 'Objective achieved! Ready for Level 2.'
+                : 'All waves cleared! Great strategic defense.')
+            : (baseHealth <= 0
+                ? 'Reason: Your protected area was destroyed by meteor impacts.'
+                : 'Reason: Time expired before intercepting enough meteors.');
+    }
+    if (scoreEl) scoreEl.textContent = score;
+    if (nextBtn) nextBtn.hidden = !(won && currentLevel === 1);
 }
 
 function resetLevel(level = currentLevel) {
@@ -1189,38 +1234,6 @@ function draw() {
             CANVAS_WIDTH / 2,
             CANVAS_HEIGHT / 2 + 20
         );
-        ctx.restore();
-    } else if (gameState === GAME_STATES.WON || gameState === GAME_STATES.LOST) {
-        const won = gameState === GAME_STATES.WON;
-        ctx.save();
-        ctx.fillStyle = 'rgba(7, 10, 20, 0.76)';
-        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-        ctx.fillStyle = won ? '#4deeea' : '#ff6b6b';
-        ctx.font = 'bold 32px Segoe UI, Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(
-            won ? `LEVEL ${currentLevel} COMPLETE!` : 'DEFENSE FAILED!',
-            CANVAS_WIDTH / 2,
-            CANVAS_HEIGHT / 2 - 28
-        );
-
-        ctx.fillStyle = '#dbe7ff';
-        ctx.font = '15px Segoe UI, Arial, sans-serif';
-        ctx.fillText(
-            won
-                ? (currentLevel === 1
-                    ? 'Objective Achieved! Click "Continue to Level 2" below.'
-                    : 'All waves cleared!')
-                : (baseHealth <= 0 ? 'Your base was destroyed by meteors.' : "Time's up! Click Start Wave to retry."),
-            CANVAS_WIDTH / 2,
-            CANVAS_HEIGHT / 2 + 4
-        );
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '18px Segoe UI, Arial, sans-serif';
-        ctx.fillText(`Final Score: ${score}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 34);
         ctx.restore();
     }
 }
