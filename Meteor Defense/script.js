@@ -14,6 +14,7 @@ let stars = [];
 let meteors = [];
 let defenseSlots = [];
 let defenseUnits = [];
+let placementFeedbacks = [];
 let selectedDefenseType = 'turret';
 let hoveredSlotIndex = -1;
 let spawnTimer = 0;
@@ -89,17 +90,21 @@ function drawDefenseZone() {
     // Defense placement slots
     for (const slot of defenseSlots) {
         const isHovered = slot.index === hoveredSlotIndex;
+        const isRecommended = !slot.occupied && slot.recommended;
 
         if (slot.occupied) {
             ctx.fillStyle = isHovered ? '#213660' : '#19294a';
             ctx.strokeStyle = isHovered ? '#7cc4ff' : '#6c93d6';
+        } else if (isRecommended) {
+            ctx.fillStyle = isHovered ? '#332b18' : '#262015';
+            ctx.strokeStyle = isHovered ? '#ffd166' : '#ffbe3d';
         } else {
             ctx.fillStyle = isHovered ? '#1d3258' : '#14203b';
             ctx.strokeStyle = isHovered ? '#4deeea' : '#4a6ba8';
         }
 
         ctx.fillRect(slot.x, slot.y, slot.width, slot.height);
-        ctx.lineWidth = isHovered ? 2 : 1.5;
+        ctx.lineWidth = isHovered || isRecommended ? 2 : 1.5;
         ctx.strokeRect(slot.x, slot.y, slot.width, slot.height);
 
         if (!slot.occupied) {
@@ -110,11 +115,15 @@ function drawDefenseZone() {
                 drawDefenseUnit(createDefenseUnit(selectedDefenseType, slot));
                 ctx.restore();
             } else {
-                ctx.fillStyle = '#6f8ec4';
+                ctx.fillStyle = isRecommended ? '#ffd166' : '#6f8ec4';
                 ctx.font = '11px Segoe UI, Arial, sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText(`SLOT ${slot.index + 1}`, slot.centerX, slot.centerY);
+                ctx.fillText(
+                    isRecommended ? 'INTERCEPT' : `SLOT ${slot.index + 1}`,
+                    slot.centerX,
+                    slot.centerY
+                );
             }
         }
     }
@@ -139,10 +148,48 @@ function createDefenseSlots() {
             height: slotHeight,
             centerX: x + slotWidth / 2,
             centerY: slotY + slotHeight / 2,
-            occupied: false
+            occupied: false,
+            recommended: false
         });
     }
     return slots;
+}
+
+function updateRecommendedSlots() {
+    for (const slot of defenseSlots) {
+        slot.recommended = false;
+        for (const meteor of meteors) {
+            if (!meteor.trajectory) continue;
+            const distToSlot = Math.abs(meteor.trajectory.endX - slot.centerX);
+            if (distToSlot <= slot.width * 0.85) {
+                slot.recommended = true;
+                break;
+            }
+        }
+    }
+}
+
+function addPlacementFeedback(text, x, y, color = '#4deeea') {
+    placementFeedbacks.push({
+        text,
+        x,
+        y,
+        color,
+        life: 1.2 // seconds
+    });
+}
+
+function drawPlacementFeedbacks() {
+    for (const fb of placementFeedbacks) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, fb.life));
+        ctx.fillStyle = fb.color;
+        ctx.font = 'bold 12px Segoe UI, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(fb.text, fb.x, fb.y);
+        ctx.restore();
+    }
 }
 
 function createDefenseUnit(type, slot) {
@@ -165,6 +212,13 @@ function placeDefenseUnit(type, slotIndex) {
     const unit = createDefenseUnit(type, slot);
     slot.occupied = true;
     defenseUnits.push(unit);
+
+    if (slot.recommended) {
+        addPlacementFeedback('EFFECTIVE POSITION!', slot.centerX, slot.y - 6, '#4deeea');
+    } else {
+        addPlacementFeedback('DEFENSE PLACED', slot.centerX, slot.y - 6, '#7cc4ff');
+    }
+
     return unit;
 }
 
@@ -474,6 +528,36 @@ function update(deltaTime) {
             meteors.splice(i, 1);
         }
     }
+
+    updateRecommendedSlots();
+
+    // Aim active defense units toward the nearest incoming meteor in range
+    for (const unit of defenseUnits) {
+        if (!unit.active) continue;
+        let nearestMeteor = null;
+        let nearestDist = unit.range;
+
+        for (const meteor of meteors) {
+            const dist = Math.hypot(meteor.x - unit.x, meteor.y - unit.y);
+            if (dist <= nearestDist) {
+                nearestDist = dist;
+                nearestMeteor = meteor;
+            }
+        }
+
+        if (nearestMeteor) {
+            unit.angle = Math.atan2(nearestMeteor.y - unit.y, nearestMeteor.x - unit.x);
+        }
+    }
+
+    // Update floating placement feedback
+    for (let i = placementFeedbacks.length - 1; i >= 0; i--) {
+        placementFeedbacks[i].y -= 18 * dt;
+        placementFeedbacks[i].life -= dt;
+        if (placementFeedbacks[i].life <= 0) {
+            placementFeedbacks.splice(i, 1);
+        }
+    }
 }
 
 function draw() {
@@ -492,6 +576,7 @@ function draw() {
     for (const unit of defenseUnits) {
         drawDefenseUnit(unit);
     }
+    drawPlacementFeedbacks();
     drawBattlefieldBoundaries();
 }
 
