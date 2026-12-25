@@ -54,6 +54,7 @@ let timeRemaining = LEVEL_CONFIG.durationSeconds;
 let meteorsSpawned = 0;
 let meteorsIntercepted = 0;
 let defensesPlacedByPlayer = 0;
+let switchesToggledByPlayer = 0;
 let gameState = 'playing'; // 'playing' | 'paused' | 'won' | 'lost'
 let spawnTimer = 0;
 
@@ -537,6 +538,7 @@ function setupDefenseInteraction() {
             for (const sw of environmentalSwitches) {
                 if (Math.hypot(pos.x - sw.x, pos.y - sw.y) <= sw.radius) {
                     sw.active = !sw.active;
+                    switchesToggledByPlayer += 1;
                     addPlacementFeedback(
                         `${sw.label} ${sw.active ? 'ON' : 'OFF'}!`,
                         sw.x,
@@ -842,6 +844,7 @@ function resetLevel(level = currentLevel) {
     meteorsSpawned = 0;
     meteorsIntercepted = 0;
     defensesPlacedByPlayer = 0;
+    switchesToggledByPlayer = 0;
     gameState = 'playing';
 
     updateScoreHUD();
@@ -1064,12 +1067,13 @@ function draw() {
 }
 
 function drawGameplayGuide() {
-    const panelWidth = 300;
+    const panelWidth = 316;
     const panelHeight = 76;
     const panelX = CANVAS_WIDTH - BATTLEFIELD_PADDING - panelWidth - 8;
     const panelY = BATTLEFIELD_PADDING + 8;
 
     const placedDone = defensesPlacedByPlayer >= 1;
+    const switchDone = switchesToggledByPlayer >= 1;
     const interceptDone = meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget;
 
     ctx.save();
@@ -1083,25 +1087,48 @@ function drawGameplayGuide() {
     ctx.fillStyle = '#7cc4ff';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText('HOW TO PLAY', panelX + 10, panelY + 8);
+    ctx.fillText(currentLevel >= 2 ? 'LEVEL 2 STRATEGY' : 'HOW TO PLAY', panelX + 10, panelY + 8);
 
     ctx.font = '11px Segoe UI, Arial, sans-serif';
-    ctx.fillStyle = '#9bb3db';
-    ctx.fillText('✓ 1. Follow dashed lines to spot meteor targets', panelX + 10, panelY + 25);
+    if (currentLevel >= 2) {
+        ctx.fillStyle = switchDone ? '#4deeea' : '#ffd166';
+        ctx.fillText(
+            `${switchDone ? '✓' : '○'} 1. Toggle SLOW / BARRIER switches first`,
+            panelX + 10,
+            panelY + 25
+        );
 
-    ctx.fillStyle = placedDone ? '#4deeea' : '#ffd166';
-    ctx.fillText(
-        `${placedDone ? '✓' : '○'} 2. Click a highlighted INTERCEPT slot to place`,
-        panelX + 10,
-        panelY + 41
-    );
+        ctx.fillStyle = placedDone ? '#4deeea' : '#ffd166';
+        ctx.fillText(
+            `${placedDone ? '✓' : '○'} 2. Spend 100 credits on INTERCEPT slots`,
+            panelX + 10,
+            panelY + 41
+        );
 
-    ctx.fillStyle = interceptDone ? '#4deeea' : '#dbe7ff';
-    ctx.fillText(
-        `${interceptDone ? '✓' : '○'} 3. Defenses auto-fire in range (${meteorsIntercepted}/${LEVEL_CONFIG.objectiveTarget})`,
-        panelX + 10,
-        panelY + 57
-    );
+        ctx.fillStyle = interceptDone ? '#4deeea' : '#dbe7ff';
+        ctx.fillText(
+            `${interceptDone ? '✓' : '○'} 3. Intercept ${meteorsIntercepted}/${LEVEL_CONFIG.objectiveTarget} multi-angle meteors`,
+            panelX + 10,
+            panelY + 57
+        );
+    } else {
+        ctx.fillStyle = '#9bb3db';
+        ctx.fillText('✓ 1. Follow dashed lines to spot meteor targets', panelX + 10, panelY + 25);
+
+        ctx.fillStyle = placedDone ? '#4deeea' : '#ffd166';
+        ctx.fillText(
+            `${placedDone ? '✓' : '○'} 2. Click a highlighted INTERCEPT slot to place`,
+            panelX + 10,
+            panelY + 41
+        );
+
+        ctx.fillStyle = interceptDone ? '#4deeea' : '#dbe7ff';
+        ctx.fillText(
+            `${interceptDone ? '✓' : '○'} 3. Defenses auto-fire in range (${meteorsIntercepted}/${LEVEL_CONFIG.objectiveTarget})`,
+            panelX + 10,
+            panelY + 57
+        );
+    }
 
     ctx.restore();
 }
