@@ -11,6 +11,9 @@ const DEFENSE_SLOT_COUNT = 6;
 
 let lastTime = 0;
 let stars = [];
+let meteors = [];
+let spawnTimer = 0;
+const METEOR_SPAWN_INTERVAL = 1200; // ms
 
 function createStars(count) {
     const generated = [];
@@ -103,13 +106,130 @@ function drawDefenseZone() {
     }
 }
 
+function createMeteorVertices(radius) {
+    const points = 8;
+    const vertices = [];
+    for (let i = 0; i < points; i++) {
+        const angle = (i / points) * Math.PI * 2;
+        const offset = radius * (0.75 + Math.random() * 0.35);
+        vertices.push({
+            x: Math.cos(angle) * offset,
+            y: Math.sin(angle) * offset
+        });
+    }
+    return vertices;
+}
+
+function spawnMeteor() {
+    const radius = 14 + Math.random() * 14;
+    const minX = BATTLEFIELD_PADDING + radius;
+    const maxX = CANVAS_WIDTH - BATTLEFIELD_PADDING - radius;
+
+    const startX = minX + Math.random() * (maxX - minX);
+    const startY = BATTLEFIELD_PADDING - radius;
+
+    const targetX = minX + Math.random() * (maxX - minX);
+    const targetY = DEFENSE_ZONE_Y;
+
+    const dx = targetX - startX;
+    const dy = targetY - startY;
+    const distance = Math.hypot(dx, dy);
+    const speed = 70 + Math.random() * 70; // pixels per second
+
+    meteors.push({
+        x: startX,
+        y: startY,
+        radius,
+        targetX,
+        targetY,
+        speed,
+        vx: (dx / distance) * speed,
+        vy: (dy / distance) * speed,
+        rotation: Math.random() * Math.PI * 2,
+        rotationSpeed: (Math.random() - 0.5) * 2.5,
+        vertices: createMeteorVertices(radius)
+    });
+}
+
+function drawMeteor(meteor) {
+    ctx.save();
+    ctx.translate(meteor.x, meteor.y);
+
+    // Subtle fiery trail opposite to movement direction
+    const trailLength = meteor.radius * 1.8;
+    const speed = Math.hypot(meteor.vx, meteor.vy) || 1;
+    const trailX = -(meteor.vx / speed) * trailLength;
+    const trailY = -(meteor.vy / speed) * trailLength;
+
+    const trailGradient = ctx.createLinearGradient(0, 0, trailX, trailY);
+    trailGradient.addColorStop(0, 'rgba(255, 140, 40, 0.75)');
+    trailGradient.addColorStop(1, 'rgba(255, 60, 0, 0)');
+
+    ctx.strokeStyle = trailGradient;
+    ctx.lineWidth = meteor.radius * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(trailX, trailY);
+    ctx.stroke();
+
+    // Rotate rocky meteor body
+    ctx.rotate(meteor.rotation);
+
+    ctx.fillStyle = '#6e4e3a';
+    ctx.strokeStyle = '#ff944d';
+    ctx.lineWidth = 2;
+
+    ctx.beginPath();
+    meteor.vertices.forEach((v, index) => {
+        if (index === 0) {
+            ctx.moveTo(v.x, v.y);
+        } else {
+            ctx.lineTo(v.x, v.y);
+        }
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner crater detail
+    ctx.fillStyle = '#4a3224';
+    ctx.beginPath();
+    ctx.arc(-meteor.radius * 0.25, -meteor.radius * 0.15, meteor.radius * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+}
+
 function update(deltaTime) {
-    // Game state updates will go here
+    const dt = Math.min(deltaTime, 50) / 1000;
+
+    spawnTimer += deltaTime;
+    if (spawnTimer >= METEOR_SPAWN_INTERVAL) {
+        spawnMeteor();
+        spawnTimer = 0;
+    }
+
+    for (let i = meteors.length - 1; i >= 0; i--) {
+        const meteor = meteors[i];
+        meteor.x += meteor.vx * dt;
+        meteor.y += meteor.vy * dt;
+        meteor.rotation += meteor.rotationSpeed * dt;
+
+        // Remove meteor once it reaches the defense zone
+        if (meteor.y + meteor.radius >= meteor.targetY) {
+            meteors.splice(i, 1);
+        }
+    }
 }
 
 function draw() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     drawBattlefieldBackground();
+
+    for (const meteor of meteors) {
+        drawMeteor(meteor);
+    }
+
     drawDefenseZone();
     drawBattlefieldBoundaries();
 }
@@ -130,6 +250,10 @@ function initGame() {
 
     configureCanvasProperties();
     stars = createStars(80);
+    meteors = [];
+    for (let i = 0; i < 3; i++) {
+        spawnMeteor();
+    }
     lastTime = performance.now();
 
     requestAnimationFrame(gameLoop);
