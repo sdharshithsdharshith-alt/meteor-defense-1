@@ -35,6 +35,7 @@ let stars = [];
 let meteors = [];
 let defenseSlots = [];
 let defenseUnits = [];
+let environmentalSwitches = [];
 let placementFeedbacks = [];
 let interceptionEffects = [];
 let selectedDefenseType = 'turret';
@@ -102,6 +103,7 @@ function drawBattlefieldBoundaries() {
 }
 
 function drawDefenseZone() {
+function createDefenseSlots() {
     const zoneX = BATTLEFIELD_PADDING;
     const zoneWidth = CANVAS_WIDTH - BATTLEFIELD_PADDING * 2;
 
@@ -159,6 +161,90 @@ function drawDefenseZone() {
     }
 }
 
+function createEnvironmentalSwitches() {
+    return [
+        {
+            id: 'slow_field',
+            label: 'SLOW',
+            x: BATTLEFIELD_PADDING + 42,
+            y: DEFENSE_ZONE_Y - 46,
+            radius: 18,
+            active: false
+        },
+        {
+            id: 'barrier_boost',
+            label: 'BARRIER',
+            x: CANVAS_WIDTH - BATTLEFIELD_PADDING - 42,
+            y: DEFENSE_ZONE_Y - 46,
+            radius: 18,
+            active: false
+        }
+    ];
+}
+
+function isSwitchActive(id) {
+    return currentLevel >= 2 && environmentalSwitches.some((sw) => sw.id === id && sw.active);
+}
+
+function drawEnvironmentalEffects() {
+    if (currentLevel < 2) return;
+
+    if (isSwitchActive('slow_field')) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(77, 238, 234, 0.08)';
+        ctx.fillRect(
+            BATTLEFIELD_PADDING,
+            BATTLEFIELD_PADDING,
+            CANVAS_WIDTH - BATTLEFIELD_PADDING * 2,
+            DEFENSE_ZONE_Y - BATTLEFIELD_PADDING
+        );
+        ctx.restore();
+    }
+
+    if (isSwitchActive('barrier_boost')) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(124, 196, 255, 0.85)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(BATTLEFIELD_PADDING, DEFENSE_ZONE_Y - 4);
+        ctx.lineTo(CANVAS_WIDTH - BATTLEFIELD_PADDING, DEFENSE_ZONE_Y - 4);
+        ctx.stroke();
+        ctx.restore();
+    }
+}
+
+function drawEnvironmentalSwitches() {
+    if (currentLevel < 2) return;
+
+    for (const sw of environmentalSwitches) {
+        ctx.save();
+        ctx.translate(sw.x, sw.y);
+
+        // Outer glow when active
+        if (sw.active) {
+            ctx.fillStyle = 'rgba(77, 238, 234, 0.25)';
+            ctx.beginPath();
+            ctx.arc(0, 0, sw.radius + 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.fillStyle = sw.active ? '#1d4d5e' : '#18223b';
+        ctx.strokeStyle = sw.active ? '#4deeea' : '#526899';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, sw.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = sw.active ? '#4deeea' : '#8ea4cc';
+        ctx.font = 'bold 10px Segoe UI, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sw.label, 0, 0);
+
+        ctx.restore();
+    }
+}
 function createDefenseSlots() {
     const zoneX = BATTLEFIELD_PADDING;
     const zoneWidth = CANVAS_WIDTH - BATTLEFIELD_PADDING * 2;
@@ -423,6 +509,21 @@ function setupDefenseInteraction() {
     canvas.addEventListener('click', (event) => {
         const pos = getBattlefieldPosition(event);
         if (!isWithinBattlefield(pos.x, pos.y)) return;
+
+        if (currentLevel >= 2) {
+            for (const sw of environmentalSwitches) {
+                if (Math.hypot(pos.x - sw.x, pos.y - sw.y) <= sw.radius) {
+                    sw.active = !sw.active;
+                    addPlacementFeedback(
+                        `${sw.label} ${sw.active ? 'ON' : 'OFF'}!`,
+                        sw.x,
+                        sw.y - 24,
+                        sw.active ? '#4deeea' : '#8ea4cc'
+                    );
+                    return;
+                }
+            }
+        }
 
         const slot = findSlotAtPosition(pos.x, pos.y);
         if (!slot) return;
@@ -715,6 +816,8 @@ function resetLevel(level = currentLevel) {
     placementFeedbacks = [];
     spawnTimer = 0;
 
+    environmentalSwitches = level >= 2 ? createEnvironmentalSwitches() : [];
+
     for (const preset of LEVEL_1_STARTER_METEORS) {
         spawnMeteor(preset);
     }
@@ -773,10 +876,12 @@ function update(deltaTime) {
         spawnTimer = 0;
     }
 
+    const meteorSpeedFactor = isSwitchActive('slow_field') ? 0.55 : 1;
+
     for (let i = meteors.length - 1; i >= 0; i--) {
         const meteor = meteors[i];
-        meteor.x += meteor.vx * dt;
-        meteor.y += meteor.vy * dt;
+        meteor.x += meteor.vx * meteorSpeedFactor * dt;
+        meteor.y += meteor.vy * meteorSpeedFactor * dt;
         meteor.rotation += meteor.rotationSpeed * dt;
         meteor.trajectory = calculateTrajectory(meteor);
 
@@ -838,6 +943,7 @@ function update(deltaTime) {
 function draw() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     drawBattlefieldBackground();
+    drawEnvironmentalEffects();
 
     for (const meteor of meteors) {
         drawTrajectory(meteor);
@@ -848,6 +954,7 @@ function draw() {
     }
 
     drawDefenseZone();
+    drawEnvironmentalSwitches();
     drawInterceptionEffects();
     for (const unit of defenseUnits) {
         drawDefenseUnit(unit);
@@ -984,6 +1091,8 @@ function initGame() {
     meteors = [];
     meteorsSpawned = 0;
     meteorsIntercepted = 0;
+    environmentalSwitches = level >= 2 ? createEnvironmentalSwitches() : [];
+
     for (const preset of LEVEL_1_STARTER_METEORS) {
         spawnMeteor(preset);
     }
