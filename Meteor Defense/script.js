@@ -10,9 +10,19 @@ const DEFENSE_ZONE_Y = CANVAS_HEIGHT - DEFENSE_ZONE_HEIGHT - BATTLEFIELD_PADDING
 const DEFENSE_SLOT_COUNT = 6;
 
 const LEVEL_CONFIG = {
+    level: 1,
     durationSeconds: 60,
-    initialCredits: 100
+    initialCredits: 175,
+    maxMeteors: 8,
+    spawnInterval: 2000,
+    objectiveTarget: 5
 };
+
+const LEVEL_1_STARTER_METEORS = [
+    { startX: 160, targetSlotIndex: 0, speed: 65, radius: 18 },
+    { startX: 400, targetSlotIndex: 2, speed: 70, radius: 20 },
+    { startX: 640, targetSlotIndex: 5, speed: 65, radius: 18 }
+];
 
 const DEFENSE_COSTS = {
     turret: 50,
@@ -32,9 +42,10 @@ let hoveredSlotIndex = -1;
 let score = 0;
 let credits = LEVEL_CONFIG.initialCredits;
 let timeRemaining = LEVEL_CONFIG.durationSeconds;
+let meteorsSpawned = 0;
+let meteorsIntercepted = 0;
 let gameState = 'playing'; // 'playing' | 'paused' | 'ended'
 let spawnTimer = 0;
-const METEOR_SPAWN_INTERVAL = 1200; // ms
 
 function createStars(count) {
     const generated = [];
@@ -426,21 +437,22 @@ function createMeteorVertices(radius) {
     return vertices;
 }
 
-function spawnMeteor() {
-    const radius = 14 + Math.random() * 14;
+function spawnMeteor(preset = null) {
+    const radius = preset ? preset.radius : 14 + Math.random() * 14;
     const minX = BATTLEFIELD_PADDING + radius;
     const maxX = CANVAS_WIDTH - BATTLEFIELD_PADDING - radius;
 
-    const startX = minX + Math.random() * (maxX - minX);
+    const startX = preset ? preset.startX : minX + Math.random() * (maxX - minX);
     const startY = BATTLEFIELD_PADDING - radius;
 
-    const targetX = minX + Math.random() * (maxX - minX);
+    const targetSlot = preset && defenseSlots[preset.targetSlotIndex];
+    const targetX = targetSlot ? targetSlot.centerX : minX + Math.random() * (maxX - minX);
     const targetY = DEFENSE_ZONE_Y;
 
     const dx = targetX - startX;
     const dy = targetY - startY;
     const distance = Math.hypot(dx, dy);
-    const speed = 70 + Math.random() * 70; // pixels per second
+    const speed = preset ? preset.speed : 65 + Math.random() * 45; // pixels per second
 
     const meteor = {
         x: startX,
@@ -459,6 +471,7 @@ function spawnMeteor() {
     };
     meteor.trajectory = calculateTrajectory(meteor);
     meteors.push(meteor);
+    meteorsSpawned += 1;
 }
 
 function calculateTrajectory(meteor) {
@@ -643,6 +656,8 @@ function resetLevel() {
     score = 0;
     credits = LEVEL_CONFIG.initialCredits;
     timeRemaining = LEVEL_CONFIG.durationSeconds;
+    meteorsSpawned = 0;
+    meteorsIntercepted = 0;
     gameState = 'playing';
     updateScoreHUD();
     updateCreditsHUD();
@@ -656,8 +671,8 @@ function resetLevel() {
     placementFeedbacks = [];
     spawnTimer = 0;
 
-    for (let i = 0; i < 3; i++) {
-        spawnMeteor();
+    for (const preset of LEVEL_1_STARTER_METEORS) {
+        spawnMeteor(preset);
     }
 }
 
@@ -683,7 +698,11 @@ function checkCollisions() {
                 unit.state = 'cooldown';
 
                 score += 10;
+                meteorsIntercepted += 1;
                 updateScoreHUD();
+                if (meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget) {
+                    gameState = 'ended';
+                }
                 break;
             }
         }
@@ -703,7 +722,7 @@ function update(deltaTime) {
     }
 
     spawnTimer += deltaTime;
-    if (spawnTimer >= METEOR_SPAWN_INTERVAL) {
+    if (spawnTimer >= LEVEL_CONFIG.spawnInterval && meteorsSpawned < LEVEL_CONFIG.maxMeteors) {
         spawnMeteor();
         spawnTimer = 0;
     }
@@ -782,16 +801,36 @@ function draw() {
     drawPlacementFeedbacks();
     drawBattlefieldBoundaries();
 
+    // Level 1 objective banner
+    ctx.save();
+    ctx.fillStyle = 'rgba(16, 23, 43, 0.8)';
+    ctx.fillRect(BATTLEFIELD_PADDING + 8, BATTLEFIELD_PADDING + 8, 260, 28);
+    ctx.strokeStyle = '#3b5284';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(BATTLEFIELD_PADDING + 8, BATTLEFIELD_PADDING + 8, 260, 28);
+
+    ctx.fillStyle = '#dbe7ff';
+    ctx.font = '12px Segoe UI, Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+        `Level 1 Objective: Intercept ${meteorsIntercepted}/${LEVEL_CONFIG.objectiveTarget} meteors`,
+        BATTLEFIELD_PADDING + 18,
+        BATTLEFIELD_PADDING + 22
+    );
+    ctx.restore();
+
     if (gameState === 'ended') {
+        const won = meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget;
         ctx.save();
         ctx.fillStyle = 'rgba(7, 10, 20, 0.72)';
         ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-        ctx.fillStyle = '#7cc4ff';
+        ctx.fillStyle = won ? '#4deeea' : '#7cc4ff';
         ctx.font = 'bold 32px Segoe UI, Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText("TIME'S UP!", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
+        ctx.fillText(won ? 'LEVEL 1 COMPLETE!' : "TIME'S UP!", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
 
         ctx.fillStyle = '#ffffff';
         ctx.font = '18px Segoe UI, Arial, sans-serif';
@@ -827,8 +866,10 @@ function initGame() {
     updateScoreHUD();
 
     meteors = [];
-    for (let i = 0; i < 3; i++) {
-        spawnMeteor();
+    meteorsSpawned = 0;
+    meteorsIntercepted = 0;
+    for (const preset of LEVEL_1_STARTER_METEORS) {
+        spawnMeteor(preset);
     }
     lastTime = performance.now();
 
