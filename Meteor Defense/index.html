@@ -14,12 +14,16 @@
 
         <section class="hud-top" aria-label="Game Status">
             <div class="hud-item">
-                <span class="hud-label">SCORE</span>
-                <span class="hud-value" id="scoreValue">0</span>
+                <span class="hud-label">LEVEL</span>
+                <span class="hud-value" id="levelValue">1</span>
             </div>
             <div class="hud-item">
                 <span class="hud-label">WAVE</span>
-                <span class="hud-value" id="waveValue">1</span>
+                <span class="hud-value" id="waveValue">1/3</span>
+            </div>
+            <div class="hud-item">
+                <span class="hud-label">METEORS LEFT</span>
+                <span class="hud-value" id="meteorsLeftValue">5</span>
             </div>
             <div class="hud-item">
                 <span class="hud-label">TIME</span>
@@ -31,7 +35,11 @@
             </div>
             <div class="hud-item">
                 <span class="hud-label">CREDITS</span>
-                <span class="hud-value" id="creditsValue">100</span>
+                <span class="hud-value" id="creditsValue">175</span>
+            </div>
+            <div class="hud-item">
+                <span class="hud-label">SCORE</span>
+                <span class="hud-value" id="scoreValue">0</span>
             </div>
         </section>
 
@@ -41,7 +49,7 @@
 
         <footer class="hud-bottom" aria-label="Defense Controls">
             <div class="defense-bar">
-                <span class="hud-label">DEFENSES:</span>
+                <span class="hud-label">DEFENSES (<span id="activeDefensesValue">2</span> ACTIVE):</span>
                 <button type="button" class="defense-btn active" data-defense="turret">Turret (50)</button>
                 <button type="button" class="defense-btn" data-defense="laser">Laser (100)</button>
                 <button type="button" class="defense-btn" data-defense="shield">Shield (75)</button>

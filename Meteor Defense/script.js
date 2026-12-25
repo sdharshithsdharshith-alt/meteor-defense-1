@@ -412,6 +412,7 @@ function placeDefenseUnit(type, slotIndex, isFree = false) {
         addPlacementFeedback('DEFENSE PLACED', slot.centerX, slot.y - 6, '#7cc4ff');
     }
 
+    updateActiveDefensesHUD();
     return unit;
 }
 
@@ -593,6 +594,7 @@ function setupDefenseInteraction() {
             if (unit) {
                 unit.active = !unit.active;
                 unit.state = unit.active ? 'active' : 'disabled';
+                updateActiveDefensesHUD();
             }
         }
     });
@@ -855,9 +857,27 @@ function updateHealthHUD() {
 }
 
 function updateWaveHUD() {
+    const levelEl = document.getElementById('levelValue');
+    if (levelEl) {
+        levelEl.textContent = currentLevel;
+    }
     const waveEl = document.getElementById('waveValue');
     if (waveEl) {
-        waveEl.textContent = `L${currentLevel}-W${currentWave}`;
+        waveEl.textContent = `${currentWave}/${WAVE_CONFIGS.length}`;
+    }
+}
+
+function updateRemainingMeteorsHUD() {
+    const meteorsEl = document.getElementById('meteorsLeftValue');
+    if (meteorsEl) {
+        meteorsEl.textContent = Math.max(0, LEVEL_CONFIG.objectiveTarget - meteorsIntercepted);
+    }
+}
+
+function updateActiveDefensesHUD() {
+    const activeEl = document.getElementById('activeDefensesValue');
+    if (activeEl) {
+        activeEl.textContent = defenseUnits.filter((u) => u.active).length;
     }
 }
 
@@ -904,6 +924,8 @@ function resetLevel(level = currentLevel) {
     updateCreditsHUD();
     updateTimerHUD();
     updateWaveHUD();
+    updateRemainingMeteorsHUD();
+    updateActiveDefensesHUD();
     setNextLevelButtonVisible(false);
 
     const pauseBtn = document.getElementById('pauseBtn');
@@ -945,6 +967,7 @@ function checkCollisions() {
                 score += 10;
                 meteorsIntercepted += 1;
                 updateScoreHUD();
+                updateRemainingMeteorsHUD();
                 if (meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget) {
                     gameState = 'won';
                     setNextLevelButtonVisible(currentLevel === 1);
