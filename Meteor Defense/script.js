@@ -15,6 +15,7 @@ let meteors = [];
 let defenseSlots = [];
 let defenseUnits = [];
 let selectedDefenseType = 'turret';
+let hoveredSlotIndex = -1;
 let spawnTimer = 0;
 const METEOR_SPAWN_INTERVAL = 1200; // ms
 
@@ -87,19 +88,34 @@ function drawDefenseZone() {
 
     // Defense placement slots
     for (const slot of defenseSlots) {
-        ctx.fillStyle = slot.occupied ? '#19294a' : '#14203b';
-        ctx.fillRect(slot.x, slot.y, slot.width, slot.height);
+        const isHovered = slot.index === hoveredSlotIndex;
 
-        ctx.strokeStyle = slot.occupied ? '#6c93d6' : '#4a6ba8';
-        ctx.lineWidth = 1.5;
+        if (slot.occupied) {
+            ctx.fillStyle = isHovered ? '#213660' : '#19294a';
+            ctx.strokeStyle = isHovered ? '#7cc4ff' : '#6c93d6';
+        } else {
+            ctx.fillStyle = isHovered ? '#1d3258' : '#14203b';
+            ctx.strokeStyle = isHovered ? '#4deeea' : '#4a6ba8';
+        }
+
+        ctx.fillRect(slot.x, slot.y, slot.width, slot.height);
+        ctx.lineWidth = isHovered ? 2 : 1.5;
         ctx.strokeRect(slot.x, slot.y, slot.width, slot.height);
 
         if (!slot.occupied) {
-            ctx.fillStyle = '#6f8ec4';
-            ctx.font = '11px Segoe UI, Arial, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(`SLOT ${slot.index + 1}`, slot.centerX, slot.centerY);
+            if (isHovered) {
+                // Ghost preview of the selected defense unit
+                ctx.save();
+                ctx.globalAlpha = 0.45;
+                drawDefenseUnit(createDefenseUnit(selectedDefenseType, slot));
+                ctx.restore();
+            } else {
+                ctx.fillStyle = '#6f8ec4';
+                ctx.font = '11px Segoe UI, Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`SLOT ${slot.index + 1}`, slot.centerX, slot.centerY);
+            }
         }
     }
 }
@@ -215,6 +231,33 @@ function drawDefenseUnit(unit) {
     ctx.restore();
 }
 
+function getBattlefieldPosition(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+        x: (event.clientX - rect.left) * (CANVAS_WIDTH / rect.width),
+        y: (event.clientY - rect.top) * (CANVAS_HEIGHT / rect.height)
+    };
+}
+
+function isWithinBattlefield(x, y) {
+    return (
+        x >= BATTLEFIELD_PADDING &&
+        x <= CANVAS_WIDTH - BATTLEFIELD_PADDING &&
+        y >= BATTLEFIELD_PADDING &&
+        y <= CANVAS_HEIGHT - BATTLEFIELD_PADDING
+    );
+}
+
+function findSlotAtPosition(x, y) {
+    return defenseSlots.find(
+        (slot) =>
+            x >= slot.x &&
+            x <= slot.x + slot.width &&
+            y >= slot.y &&
+            y <= slot.y + slot.height
+    ) || null;
+}
+
 function setupDefenseInteraction() {
     const defenseButtons = document.querySelectorAll('.defense-btn');
     defenseButtons.forEach((btn) => {
@@ -225,29 +268,38 @@ function setupDefenseInteraction() {
         });
     });
 
+    canvas.addEventListener('mousemove', (event) => {
+        const pos = getBattlefieldPosition(event);
+        if (!isWithinBattlefield(pos.x, pos.y)) {
+            hoveredSlotIndex = -1;
+            canvas.style.cursor = 'default';
+            return;
+        }
+
+        const slot = findSlotAtPosition(pos.x, pos.y);
+        hoveredSlotIndex = slot ? slot.index : -1;
+        canvas.style.cursor = slot ? 'pointer' : 'default';
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+        hoveredSlotIndex = -1;
+        canvas.style.cursor = 'default';
+    });
+
     canvas.addEventListener('click', (event) => {
-        const rect = canvas.getBoundingClientRect();
-        const clickX = (event.clientX - rect.left) * (CANVAS_WIDTH / rect.width);
-        const clickY = (event.clientY - rect.top) * (CANVAS_HEIGHT / rect.height);
+        const pos = getBattlefieldPosition(event);
+        if (!isWithinBattlefield(pos.x, pos.y)) return;
 
-        for (const slot of defenseSlots) {
-            const insideSlot =
-                clickX >= slot.x &&
-                clickX <= slot.x + slot.width &&
-                clickY >= slot.y &&
-                clickY <= slot.y + slot.height;
+        const slot = findSlotAtPosition(pos.x, pos.y);
+        if (!slot) return;
 
-            if (insideSlot) {
-                if (!slot.occupied) {
-                    placeDefenseUnit(selectedDefenseType, slot.index);
-                } else {
-                    const unit = defenseUnits.find((u) => u.slotIndex === slot.index);
-                    if (unit) {
-                        unit.active = !unit.active;
-                        unit.state = unit.active ? 'active' : 'disabled';
-                    }
-                }
-                break;
+        if (!slot.occupied) {
+            placeDefenseUnit(selectedDefenseType, slot.index);
+        } else {
+            const unit = defenseUnits.find((u) => u.slotIndex === slot.index);
+            if (unit) {
+                unit.active = !unit.active;
+                unit.state = unit.active ? 'active' : 'disabled';
             }
         }
     });
