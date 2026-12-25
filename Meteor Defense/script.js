@@ -24,14 +24,28 @@ const GAME_STATES = {
     LOST: 'lost'
 };
 
-const LEVEL_CONFIG = {
-    level: 1,
-    durationSeconds: 60,
-    initialCredits: 175,
-    maxMeteors: 8,
-    spawnInterval: 2000,
-    objectiveTarget: 5
+const LEVELS = {
+    1: {
+        level: 1,
+        durationSeconds: 60,
+        initialCredits: 175,
+        maxMeteors: 8,
+        spawnInterval: 2000,
+        objectiveTarget: 5,
+        hasSwitches: false
+    },
+    2: {
+        level: 2,
+        durationSeconds: 55,
+        initialCredits: 100,
+        maxMeteors: 12,
+        spawnInterval: 1400,
+        objectiveTarget: 8,
+        hasSwitches: true
+    }
 };
+
+const LEVEL_CONFIG = { ...LEVELS[1] };
 
 const WAVE_CONFIGS = [
     { wave: 1, meteorCount: 3, spawnInterval: 1800, speedBoost: 0 },
@@ -72,6 +86,7 @@ let baseHealth = 100;
 let impactCount = 0;
 let protectedAreaFlash = 0;
 let currentLevel = 1;
+let level2Unlocked = false;
 let currentWave = 1;
 let waveMeteorsSpawned = 0;
 let credits = LEVEL_CONFIG.initialCredits;
@@ -546,14 +561,14 @@ function setupDefenseInteraction() {
     const nextLevelBtn = document.getElementById('nextLevelBtn');
     if (nextLevelBtn) {
         nextLevelBtn.addEventListener('click', () => {
-            resetLevel(2);
+            transitionToLevel(2);
         });
     }
 
     const overlayNextBtn = document.getElementById('overlayNextBtn');
     if (overlayNextBtn) {
         overlayNextBtn.addEventListener('click', () => {
-            resetLevel(2);
+            transitionToLevel(2);
         });
     }
 
@@ -937,14 +952,23 @@ function updateTimerHUD() {
 function setGameState(nextState) {
     gameState = nextState;
 
+    if (gameState === GAME_STATES.WON && currentLevel === 1) {
+        level2Unlocked = true;
+    }
+
     const pauseBtn = document.getElementById('pauseBtn');
     if (pauseBtn) {
         pauseBtn.textContent = gameState === GAME_STATES.PAUSED ? 'Resume' : 'Pause';
         pauseBtn.disabled = gameState === GAME_STATES.WON || gameState === GAME_STATES.LOST || gameState === GAME_STATES.MENU;
     }
 
-    setNextLevelButtonVisible(gameState === GAME_STATES.WON && currentLevel === 1);
+    setNextLevelButtonVisible(gameState === GAME_STATES.WON && currentLevel === 1 && level2Unlocked);
     updateResultOverlay();
+}
+
+function transitionToLevel(levelNumber) {
+    if (levelNumber === 2 && !level2Unlocked) return;
+    resetLevel(levelNumber);
 }
 
 function updateResultOverlay() {
@@ -978,19 +1002,19 @@ function updateResultOverlay() {
 }
 
 function resetLevel(level = currentLevel) {
-    currentLevel = level;
+    const config = LEVELS[level] || LEVELS[1];
+    Object.assign(LEVEL_CONFIG, config);
+
+    currentLevel = config.level;
     currentWave = 1;
     waveMeteorsSpawned = 0;
     score = level === 1 ? 0 : score;
     baseHealth = 100;
     impactCount = 0;
     protectedAreaFlash = 0;
-    credits = level === 1 ? LEVEL_CONFIG.initialCredits : 100; // Stricter resource limit for Level 2
+    credits = config.initialCredits;
     creditsSpent = 0;
-    timeRemaining = level === 1 ? 60 : 55;
-    LEVEL_CONFIG.objectiveTarget = level === 1 ? 5 : 8;
-    LEVEL_CONFIG.maxMeteors = level === 1 ? 8 : 12;
-    LEVEL_CONFIG.spawnInterval = level === 1 ? 2000 : 1400;
+    timeRemaining = config.durationSeconds;
 
     meteorsSpawned = 0;
     meteorsIntercepted = 0;
