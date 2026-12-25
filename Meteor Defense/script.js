@@ -592,22 +592,28 @@ function spawnMeteor(preset = null) {
 }
 
 function calculateTrajectory(meteor) {
-    const speed = Math.hypot(meteor.vx, meteor.vy) || 1;
-    const dirX = meteor.vx / speed;
-    const dirY = meteor.vy / speed;
+    const speedFactor = isSwitchActive('slow_field') ? 0.55 : 1;
+    const effectiveVx = meteor.vx * speedFactor;
+    const effectiveVy = meteor.vy * speedFactor;
+    const speed = Math.hypot(effectiveVx, effectiveVy) || 1;
+    const dirX = effectiveVx / speed;
+    const dirY = effectiveVy / speed;
 
-    // Predict where the meteor will intersect the defense zone line
-    const remainingY = Math.max(0, DEFENSE_ZONE_Y - meteor.y);
-    const timeToImpact = dirY > 0 ? remainingY / meteor.vy : 0;
-    const predictedX = meteor.x + meteor.vx * timeToImpact;
+    const impactY = isSwitchActive('barrier_boost') ? DEFENSE_ZONE_Y - 4 : DEFENSE_ZONE_Y;
+    const remainingY = Math.max(0, impactY - meteor.y);
+    const timeToImpact = dirY > 0 ? remainingY / effectiveVy : 0;
+    const predictedX = meteor.x + effectiveVx * timeToImpact;
 
     return {
         startX: meteor.x,
         startY: meteor.y,
         endX: predictedX,
-        endY: DEFENSE_ZONE_Y,
+        endY: impactY,
         dirX,
-        dirY
+        dirY,
+        timeToImpact,
+        slowed: isSwitchActive('slow_field'),
+        barrierActive: isSwitchActive('barrier_boost')
     };
 }
 
@@ -617,8 +623,11 @@ function drawTrajectory(meteor) {
 
     ctx.save();
 
+    const lineColor = traj.slowed ? 'rgba(77, 238, 234, 0.65)' : 'rgba(255, 110, 80, 0.55)';
+    const markerColor = traj.barrierActive ? 'rgba(124, 196, 255, 0.9)' : 'rgba(255, 90, 60, 0.85)';
+
     // Dashed prediction line from meteor to predicted impact point
-    ctx.strokeStyle = 'rgba(255, 110, 80, 0.55)';
+    ctx.strokeStyle = lineColor;
     ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 6]);
     ctx.beginPath();
@@ -626,15 +635,15 @@ function drawTrajectory(meteor) {
     ctx.lineTo(traj.endX, traj.endY);
     ctx.stroke();
 
-    // Clear impact marker at the defense zone boundary
+    // Clear impact marker at the defense zone / barrier boundary
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(255, 90, 60, 0.85)';
+    ctx.strokeStyle = markerColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(traj.endX, traj.endY, 6, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(255, 90, 60, 0.45)';
+    ctx.fillStyle = traj.barrierActive ? 'rgba(124, 196, 255, 0.45)' : 'rgba(255, 90, 60, 0.45)';
     ctx.beginPath();
     ctx.arc(traj.endX, traj.endY, 3, 0, Math.PI * 2);
     ctx.fill();
@@ -885,12 +894,13 @@ function update(deltaTime) {
         meteor.rotation += meteor.rotationSpeed * dt;
         meteor.trajectory = calculateTrajectory(meteor);
 
-        // Handle meteor impact on the protected defense zone
+        // Handle meteor impact on the protected defense zone (reduced damage if barrier is active)
         if (meteor.y + meteor.radius >= meteor.targetY) {
             meteors.splice(i, 1);
-            baseHealth = Math.max(0, baseHealth - 25);
+            const damage = isSwitchActive('barrier_boost') ? 10 : 25;
+            baseHealth = Math.max(0, baseHealth - damage);
             updateHealthHUD();
-            addPlacementFeedback('BASE HIT! -25%', meteor.x, DEFENSE_ZONE_Y - 8, '#ff6b6b');
+            addPlacementFeedback(`BASE HIT! -${damage}%`, meteor.x, DEFENSE_ZONE_Y - 8, '#ff6b6b');
 
             if (baseHealth <= 0) {
                 gameState = 'lost';
