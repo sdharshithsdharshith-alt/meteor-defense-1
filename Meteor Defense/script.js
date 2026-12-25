@@ -40,12 +40,14 @@ let interceptionEffects = [];
 let selectedDefenseType = 'turret';
 let hoveredSlotIndex = -1;
 let score = 0;
+let baseHealth = 100;
+let currentLevel = 1;
 let credits = LEVEL_CONFIG.initialCredits;
 let timeRemaining = LEVEL_CONFIG.durationSeconds;
 let meteorsSpawned = 0;
 let meteorsIntercepted = 0;
 let defensesPlacedByPlayer = 0;
-let gameState = 'playing'; // 'playing' | 'paused' | 'ended'
+let gameState = 'playing'; // 'playing' | 'paused' | 'won' | 'lost'
 let spawnTimer = 0;
 
 function createStars(count) {
@@ -378,13 +380,23 @@ function setupDefenseInteraction() {
 
     const startBtn = document.getElementById('startBtn');
     if (startBtn) {
-        startBtn.addEventListener('click', resetLevel);
+        startBtn.addEventListener('click', () => resetLevel(currentLevel));
+    }
+
+    const nextLevelBtn = document.getElementById('nextLevelBtn');
+    if (nextLevelBtn) {
+        nextLevelBtn.addEventListener('click', () => {
+            LEVEL_CONFIG.objectiveTarget = 8;
+            LEVEL_CONFIG.maxMeteors = 12;
+            LEVEL_CONFIG.spawnInterval = 1500;
+            resetLevel(2);
+        });
     }
 
     const pauseBtn = document.getElementById('pauseBtn');
     if (pauseBtn) {
         pauseBtn.addEventListener('click', () => {
-            if (gameState === 'ended') return;
+            if (gameState === 'won' || gameState === 'lost') return;
             gameState = gameState === 'playing' ? 'paused' : 'playing';
             pauseBtn.textContent = gameState === 'paused' ? 'Resume' : 'Pause';
         });
@@ -646,6 +658,27 @@ function updateCreditsHUD() {
     }
 }
 
+function updateHealthHUD() {
+    const healthEl = document.getElementById('healthValue');
+    if (healthEl) {
+        healthEl.textContent = `${Math.max(0, baseHealth)}%`;
+    }
+}
+
+function updateWaveHUD() {
+    const waveEl = document.getElementById('waveValue');
+    if (waveEl) {
+        waveEl.textContent = currentLevel;
+    }
+}
+
+function setNextLevelButtonVisible(visible) {
+    const nextBtn = document.getElementById('nextLevelBtn');
+    if (nextBtn) {
+        nextBtn.hidden = !visible;
+    }
+}
+
 function updateTimerHUD() {
     const timerEl = document.getElementById('timerValue');
     if (!timerEl) return;
@@ -656,17 +689,23 @@ function updateTimerHUD() {
     timerEl.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
-function resetLevel() {
-    score = 0;
-    credits = LEVEL_CONFIG.initialCredits;
+function resetLevel(level = currentLevel) {
+    currentLevel = level;
+    score = level === 1 ? 0 : score;
+    baseHealth = 100;
+    credits = level === 1 ? LEVEL_CONFIG.initialCredits : credits + 100;
     timeRemaining = LEVEL_CONFIG.durationSeconds;
     meteorsSpawned = 0;
     meteorsIntercepted = 0;
     defensesPlacedByPlayer = 0;
     gameState = 'playing';
+
     updateScoreHUD();
+    updateHealthHUD();
     updateCreditsHUD();
     updateTimerHUD();
+    updateWaveHUD();
+    setNextLevelButtonVisible(false);
 
     const pauseBtn = document.getElementById('pauseBtn');
     if (pauseBtn) pauseBtn.textContent = 'Pause';
@@ -706,7 +745,8 @@ function checkCollisions() {
                 meteorsIntercepted += 1;
                 updateScoreHUD();
                 if (meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget) {
-                    gameState = 'ended';
+                    gameState = 'won';
+                    setNextLevelButtonVisible(currentLevel === 1);
                 }
                 break;
             }
@@ -722,7 +762,8 @@ function update(deltaTime) {
     timeRemaining = Math.max(0, timeRemaining - dt);
     updateTimerHUD();
     if (timeRemaining <= 0) {
-        gameState = 'ended';
+        gameState = meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget ? 'won' : 'lost';
+        setNextLevelButtonVisible(gameState === 'won' && currentLevel === 1);
         return;
     }
 
@@ -739,9 +780,17 @@ function update(deltaTime) {
         meteor.rotation += meteor.rotationSpeed * dt;
         meteor.trajectory = calculateTrajectory(meteor);
 
-        // Remove meteor once it reaches the defense zone
+        // Handle meteor impact on the protected defense zone
         if (meteor.y + meteor.radius >= meteor.targetY) {
             meteors.splice(i, 1);
+            baseHealth = Math.max(0, baseHealth - 25);
+            updateHealthHUD();
+            addPlacementFeedback('BASE HIT! -25%', meteor.x, DEFENSE_ZONE_Y - 8, '#ff6b6b');
+
+            if (baseHealth <= 0) {
+                gameState = 'lost';
+                return;
+            }
         }
     }
 
@@ -828,22 +877,30 @@ function draw() {
     // Guided gameplay instructions panel
     drawGameplayGuide();
 
-    if (gameState === 'ended') {
-        const won = meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget;
+    if (gameState === 'won' || gameState === 'lost') {
+        const won = gameState === 'won';
         ctx.save();
-        ctx.fillStyle = 'rgba(7, 10, 20, 0.72)';
+        ctx.fillStyle = 'rgba(7, 10, 20, 0.76)';
         ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-        ctx.fillStyle = won ? '#4deeea' : '#7cc4ff';
+        ctx.fillStyle = won ? '#4deeea' : '#ff6b6b';
         ctx.font = 'bold 32px Segoe UI, Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(won ? 'LEVEL 1 COMPLETE!' : "TIME'S UP!", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 28);
+        ctx.fillText(
+            won ? `LEVEL ${currentLevel} COMPLETE!` : 'DEFENSE FAILED!',
+            CANVAS_WIDTH / 2,
+            CANVAS_HEIGHT / 2 - 28
+        );
 
         ctx.fillStyle = '#dbe7ff';
         ctx.font = '15px Segoe UI, Arial, sans-serif';
         ctx.fillText(
-            won ? 'Objective Achieved! You mastered trajectory-based defense.' : 'Click Start Wave to try again.',
+            won
+                ? (currentLevel === 1
+                    ? 'Objective Achieved! Click "Continue to Level 2" below.'
+                    : 'All waves cleared!')
+                : (baseHealth <= 0 ? 'Your base was destroyed by meteors.' : "Time's up! Click Start Wave to retry."),
             CANVAS_WIDTH / 2,
             CANVAS_HEIGHT / 2 + 4
         );
