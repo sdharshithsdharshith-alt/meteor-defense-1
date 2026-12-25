@@ -9,6 +9,10 @@ const DEFENSE_ZONE_HEIGHT = 84;
 const DEFENSE_ZONE_Y = CANVAS_HEIGHT - DEFENSE_ZONE_HEIGHT - BATTLEFIELD_PADDING;
 const DEFENSE_SLOT_COUNT = 6;
 
+const LEVEL_CONFIG = {
+    durationSeconds: 60
+};
+
 let lastTime = 0;
 let stars = [];
 let meteors = [];
@@ -19,6 +23,8 @@ let interceptionEffects = [];
 let selectedDefenseType = 'turret';
 let hoveredSlotIndex = -1;
 let score = 0;
+let timeRemaining = LEVEL_CONFIG.durationSeconds;
+let gameState = 'playing'; // 'playing' | 'paused' | 'ended'
 let spawnTimer = 0;
 const METEOR_SPAWN_INTERVAL = 1200; // ms
 
@@ -341,6 +347,15 @@ function setupDefenseInteraction() {
         startBtn.addEventListener('click', resetLevel);
     }
 
+    const pauseBtn = document.getElementById('pauseBtn');
+    if (pauseBtn) {
+        pauseBtn.addEventListener('click', () => {
+            if (gameState === 'ended') return;
+            gameState = gameState === 'playing' ? 'paused' : 'playing';
+            pauseBtn.textContent = gameState === 'paused' ? 'Resume' : 'Pause';
+        });
+    }
+
     canvas.addEventListener('mousemove', (event) => {
         const pos = getBattlefieldPosition(event);
         if (!isWithinBattlefield(pos.x, pos.y)) {
@@ -588,9 +603,25 @@ function updateScoreHUD() {
     }
 }
 
+function updateTimerHUD() {
+    const timerEl = document.getElementById('timerValue');
+    if (!timerEl) return;
+
+    const totalSeconds = Math.max(0, Math.ceil(timeRemaining));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    timerEl.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
 function resetLevel() {
     score = 0;
+    timeRemaining = LEVEL_CONFIG.durationSeconds;
+    gameState = 'playing';
     updateScoreHUD();
+    updateTimerHUD();
+
+    const pauseBtn = document.getElementById('pauseBtn');
+    if (pauseBtn) pauseBtn.textContent = 'Pause';
 
     meteors = [];
     interceptionEffects = [];
@@ -632,7 +663,16 @@ function checkCollisions() {
 }
 
 function update(deltaTime) {
+    if (gameState !== 'playing') return;
+
     const dt = Math.min(deltaTime, 50) / 1000;
+
+    timeRemaining = Math.max(0, timeRemaining - dt);
+    updateTimerHUD();
+    if (timeRemaining <= 0) {
+        gameState = 'ended';
+        return;
+    }
 
     spawnTimer += deltaTime;
     if (spawnTimer >= METEOR_SPAWN_INTERVAL) {
@@ -713,6 +753,23 @@ function draw() {
     }
     drawPlacementFeedbacks();
     drawBattlefieldBoundaries();
+
+    if (gameState === 'ended') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(7, 10, 20, 0.72)';
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+        ctx.fillStyle = '#7cc4ff';
+        ctx.font = 'bold 32px Segoe UI, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText("TIME'S UP!", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '18px Segoe UI, Arial, sans-serif';
+        ctx.fillText(`Final Score: ${score}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 20);
+        ctx.restore();
+    }
 }
 
 function gameLoop(timestamp) {
