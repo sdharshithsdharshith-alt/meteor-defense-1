@@ -15,8 +15,10 @@ let meteors = [];
 let defenseSlots = [];
 let defenseUnits = [];
 let placementFeedbacks = [];
+let interceptionEffects = [];
 let selectedDefenseType = 'turret';
 let hoveredSlotIndex = -1;
+let score = 0;
 let spawnTimer = 0;
 const METEOR_SPAWN_INTERVAL = 1200; // ms
 
@@ -193,6 +195,7 @@ function drawPlacementFeedbacks() {
 }
 
 function createDefenseUnit(type, slot) {
+    const cooldownDuration = type === 'laser' ? 0.8 : type === 'turret' ? 1.1 : 1.5;
     return {
         type,
         slotIndex: slot.index,
@@ -201,7 +204,9 @@ function createDefenseUnit(type, slot) {
         active: true,
         state: 'active', // 'idle' | 'active' | 'cooldown' | 'disabled'
         angle: -Math.PI / 2,
-        range: type === 'laser' ? 260 : type === 'turret' ? 200 : 120
+        range: type === 'laser' ? 240 : type === 'turret' ? 180 : 120,
+        cooldownDuration,
+        cooldownTimer: 0
     };
 }
 
@@ -507,6 +512,73 @@ function drawMeteor(meteor) {
     ctx.restore();
 }
 
+function addInterceptionEffect(unit, meteor) {
+    interceptionEffects.push({
+        startX: unit.x,
+        startY: unit.y,
+        endX: meteor.x,
+        endY: meteor.y,
+        color: unit.type === 'laser' ? '#ff5c8a' : unit.type === 'shield' ? '#4deeea' : '#ffd166',
+        life: 0.22
+    });
+}
+
+function drawInterceptionEffects() {
+    for (const fx of interceptionEffects) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, fx.life / 0.22);
+
+        // Interception beam
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(fx.startX, fx.startY);
+        ctx.lineTo(fx.endX, fx.endY);
+        ctx.stroke();
+
+        // Impact flash
+        ctx.beginPath();
+        ctx.arc(fx.endX, fx.endY, 12 * (1 - fx.life / 0.22) + 4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.restore();
+    }
+}
+
+function checkCollisions(dt) {
+    for (const unit of defenseUnits) {
+        if (!unit.active) {
+            unit.state = 'disabled';
+            continue;
+        }
+
+        if (unit.cooldownTimer > 0) {
+            unit.cooldownTimer = Math.max(0, unit.cooldownTimer - dt);
+            unit.state = unit.cooldownTimer > 0 ? 'cooldown' : 'active';
+            continue;
+        }
+
+        for (let i = meteors.length - 1; i >= 0; i--) {
+            const meteor = meteors[i];
+            const distance = Math.hypot(meteor.x - unit.x, meteor.y - unit.y);
+
+            if (distance <= unit.range + meteor.radius) {
+                unit.angle = Math.atan2(meteor.y - unit.y, meteor.x - unit.x);
+                addInterceptionEffect(unit, meteor);
+                meteors.splice(i, 1);
+
+                unit.cooldownTimer = unit.cooldownDuration;
+                unit.state = 'cooldown';
+
+                score += 10;
+                const scoreEl = document.getElementById('scoreValue');
+                if (scoreEl) scoreEl.textContent = score;
+                break;
+            }
+        }
+    }
+}
+
 function update(deltaTime) {
     const dt = Math.min(deltaTime, 50) / 1000;
 
@@ -530,6 +602,7 @@ function update(deltaTime) {
     }
 
     updateRecommendedSlots();
+    checkCollisions(dt);
 
     // Aim active defense units toward the nearest incoming meteor in range
     for (const unit of defenseUnits) {
@@ -547,6 +620,14 @@ function update(deltaTime) {
 
         if (nearestMeteor) {
             unit.angle = Math.atan2(nearestMeteor.y - unit.y, nearestMeteor.x - unit.x);
+        }
+    }
+
+    // Update interception visual effects
+    for (let i = interceptionEffects.length - 1; i >= 0; i--) {
+        interceptionEffects[i].life -= dt;
+        if (interceptionEffects[i].life <= 0) {
+            interceptionEffects.splice(i, 1);
         }
     }
 
@@ -573,6 +654,7 @@ function draw() {
     }
 
     drawDefenseZone();
+    drawInterceptionEffects();
     for (const unit of defenseUnits) {
         drawDefenseUnit(unit);
     }
