@@ -253,6 +253,15 @@ function drawDefenseUnit(unit) {
     ctx.arc(0, 0, 20, 0, Math.PI * 2);
     ctx.fill();
 
+    // Active engagement ring when a meteor is in range
+    if (unit.active && unit.state === 'active') {
+        ctx.strokeStyle = 'rgba(77, 238, 234, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 25, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
     // Base platform
     ctx.fillStyle = colors.base;
     ctx.strokeStyle = colors.accent;
@@ -545,7 +554,7 @@ function drawInterceptionEffects() {
     }
 }
 
-function checkCollisions(dt) {
+function updateDefenseActivation(dt) {
     for (const unit of defenseUnits) {
         if (!unit.active) {
             unit.state = 'disabled';
@@ -554,7 +563,21 @@ function checkCollisions(dt) {
 
         if (unit.cooldownTimer > 0) {
             unit.cooldownTimer = Math.max(0, unit.cooldownTimer - dt);
-            unit.state = unit.cooldownTimer > 0 ? 'cooldown' : 'active';
+            unit.state = unit.cooldownTimer > 0 ? 'cooldown' : 'idle';
+            continue;
+        }
+
+        const meteorInRange = meteors.some(
+            (meteor) => Math.hypot(meteor.x - unit.x, meteor.y - unit.y) <= unit.range + meteor.radius
+        );
+
+        unit.state = meteorInRange ? 'active' : 'idle';
+    }
+}
+
+function checkCollisions() {
+    for (const unit of defenseUnits) {
+        if (!unit.active || unit.state !== 'active' || unit.cooldownTimer > 0) {
             continue;
         }
 
@@ -602,7 +625,8 @@ function update(deltaTime) {
     }
 
     updateRecommendedSlots();
-    checkCollisions(dt);
+    updateDefenseActivation(dt);
+    checkCollisions();
 
     // Aim active defense units toward the nearest incoming meteor in range
     for (const unit of defenseUnits) {
