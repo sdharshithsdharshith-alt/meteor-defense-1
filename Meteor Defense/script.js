@@ -44,6 +44,7 @@ let credits = LEVEL_CONFIG.initialCredits;
 let timeRemaining = LEVEL_CONFIG.durationSeconds;
 let meteorsSpawned = 0;
 let meteorsIntercepted = 0;
+let defensesPlacedByPlayer = 0;
 let gameState = 'playing'; // 'playing' | 'paused' | 'ended'
 let spawnTimer = 0;
 
@@ -247,6 +248,7 @@ function placeDefenseUnit(type, slotIndex, isFree = false) {
 
     if (!isFree) {
         credits -= cost;
+        defensesPlacedByPlayer += 1;
         updateCreditsHUD();
     }
 
@@ -254,7 +256,9 @@ function placeDefenseUnit(type, slotIndex, isFree = false) {
     slot.occupied = true;
     defenseUnits.push(unit);
 
-    if (slot.recommended) {
+    if (!isFree && defensesPlacedByPlayer === 1) {
+        addPlacementFeedback('GREAT! DEFENSES AUTO-INTERCEPT IN RANGE', slot.centerX, slot.y - 6, '#4deeea');
+    } else if (slot.recommended) {
         addPlacementFeedback('EFFECTIVE POSITION!', slot.centerX, slot.y - 6, '#4deeea');
     } else {
         addPlacementFeedback('DEFENSE PLACED', slot.centerX, slot.y - 6, '#7cc4ff');
@@ -658,6 +662,7 @@ function resetLevel() {
     timeRemaining = LEVEL_CONFIG.durationSeconds;
     meteorsSpawned = 0;
     meteorsIntercepted = 0;
+    defensesPlacedByPlayer = 0;
     gameState = 'playing';
     updateScoreHUD();
     updateCreditsHUD();
@@ -820,6 +825,9 @@ function draw() {
     );
     ctx.restore();
 
+    // Guided gameplay instructions panel
+    drawGameplayGuide();
+
     if (gameState === 'ended') {
         const won = meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget;
         ctx.save();
@@ -830,13 +838,64 @@ function draw() {
         ctx.font = 'bold 32px Segoe UI, Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(won ? 'LEVEL 1 COMPLETE!' : "TIME'S UP!", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
+        ctx.fillText(won ? 'LEVEL 1 COMPLETE!' : "TIME'S UP!", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 28);
+
+        ctx.fillStyle = '#dbe7ff';
+        ctx.font = '15px Segoe UI, Arial, sans-serif';
+        ctx.fillText(
+            won ? 'Objective Achieved! You mastered trajectory-based defense.' : 'Click Start Wave to try again.',
+            CANVAS_WIDTH / 2,
+            CANVAS_HEIGHT / 2 + 4
+        );
 
         ctx.fillStyle = '#ffffff';
         ctx.font = '18px Segoe UI, Arial, sans-serif';
-        ctx.fillText(`Final Score: ${score}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 20);
+        ctx.fillText(`Final Score: ${score}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 34);
         ctx.restore();
     }
+}
+
+function drawGameplayGuide() {
+    const panelWidth = 300;
+    const panelHeight = 76;
+    const panelX = CANVAS_WIDTH - BATTLEFIELD_PADDING - panelWidth - 8;
+    const panelY = BATTLEFIELD_PADDING + 8;
+
+    const placedDone = defensesPlacedByPlayer >= 1;
+    const interceptDone = meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(16, 23, 43, 0.82)';
+    ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
+    ctx.strokeStyle = '#3b5284';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
+
+    ctx.font = 'bold 11px Segoe UI, Arial, sans-serif';
+    ctx.fillStyle = '#7cc4ff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('HOW TO PLAY', panelX + 10, panelY + 8);
+
+    ctx.font = '11px Segoe UI, Arial, sans-serif';
+    ctx.fillStyle = '#9bb3db';
+    ctx.fillText('✓ 1. Follow dashed lines to spot meteor targets', panelX + 10, panelY + 25);
+
+    ctx.fillStyle = placedDone ? '#4deeea' : '#ffd166';
+    ctx.fillText(
+        `${placedDone ? '✓' : '○'} 2. Click a highlighted INTERCEPT slot to place`,
+        panelX + 10,
+        panelY + 41
+    );
+
+    ctx.fillStyle = interceptDone ? '#4deeea' : '#dbe7ff';
+    ctx.fillText(
+        `${interceptDone ? '✓' : '○'} 3. Defenses auto-fire in range (${meteorsIntercepted}/${LEVEL_CONFIG.objectiveTarget})`,
+        panelX + 10,
+        panelY + 57
+    );
+
+    ctx.restore();
 }
 
 function gameLoop(timestamp) {
