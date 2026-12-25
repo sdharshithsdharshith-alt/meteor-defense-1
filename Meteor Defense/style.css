@@ -62,6 +62,10 @@ body {
     color: #ffffff;
 }
 
+.hud-value.low-credits {
+    color: #ff6b6b;
+}
+
 .battlefield-frame {
     padding: 4px;
     background-color: #16203a;

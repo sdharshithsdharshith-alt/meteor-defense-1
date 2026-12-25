@@ -50,6 +50,7 @@ let score = 0;
 let baseHealth = 100;
 let currentLevel = 1;
 let credits = LEVEL_CONFIG.initialCredits;
+let creditsSpent = 0;
 let timeRemaining = LEVEL_CONFIG.durationSeconds;
 let meteorsSpawned = 0;
 let meteorsIntercepted = 0;
@@ -363,8 +364,12 @@ function placeDefenseUnit(type, slotIndex, isFree = false) {
 
     if (!isFree) {
         credits -= cost;
+        creditsSpent += cost;
         defensesPlacedByPlayer += 1;
         updateCreditsHUD();
+        if (credits < 50) {
+            addPlacementFeedback('LOW CREDITS!', slot.centerX, slot.y - 24, '#ffd166');
+        }
     }
 
     const unit = createDefenseUnit(type, slot);
@@ -797,6 +802,7 @@ function updateCreditsHUD() {
     const creditsEl = document.getElementById('creditsValue');
     if (creditsEl) {
         creditsEl.textContent = credits;
+        creditsEl.classList.toggle('low-credits', credits < 50);
     }
 }
 
@@ -836,6 +842,7 @@ function resetLevel(level = currentLevel) {
     score = level === 1 ? 0 : score;
     baseHealth = 100;
     credits = level === 1 ? LEVEL_CONFIG.initialCredits : 100; // Stricter resource limit for Level 2
+    creditsSpent = 0;
     timeRemaining = level === 1 ? 60 : 55;
     LEVEL_CONFIG.objectiveTarget = level === 1 ? 5 : 8;
     LEVEL_CONFIG.maxMeteors = level === 1 ? 8 : 12;
