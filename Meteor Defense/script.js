@@ -16,6 +16,14 @@ const PROTECTED_AREA = {
     height: DEFENSE_ZONE_HEIGHT
 };
 
+const GAME_STATES = {
+    MENU: 'menu',
+    PLAYING: 'playing',
+    PAUSED: 'paused',
+    WON: 'won',
+    LOST: 'lost'
+};
+
 const LEVEL_CONFIG = {
     level: 1,
     durationSeconds: 60,
@@ -73,7 +81,7 @@ let meteorsSpawned = 0;
 let meteorsIntercepted = 0;
 let defensesPlacedByPlayer = 0;
 let switchesToggledByPlayer = 0;
-let gameState = 'playing'; // 'playing' | 'paused' | 'won' | 'lost'
+let gameState = GAME_STATES.PLAYING;
 let spawnTimer = 0;
 
 function createStars(count) {
@@ -540,13 +548,20 @@ function setupDefenseInteraction() {
     const pauseBtn = document.getElementById('pauseBtn');
     if (pauseBtn) {
         pauseBtn.addEventListener('click', () => {
-            if (gameState === 'won' || gameState === 'lost') return;
-            gameState = gameState === 'playing' ? 'paused' : 'playing';
-            pauseBtn.textContent = gameState === 'paused' ? 'Resume' : 'Pause';
+            if (gameState === GAME_STATES.PLAYING) {
+                setGameState(GAME_STATES.PAUSED);
+            } else if (gameState === GAME_STATES.PAUSED) {
+                setGameState(GAME_STATES.PLAYING);
+            }
         });
     }
 
     canvas.addEventListener('mousemove', (event) => {
+        if (gameState !== GAME_STATES.PLAYING) {
+            hoveredSlotIndex = -1;
+            canvas.style.cursor = 'default';
+            return;
+        }
         const pos = getBattlefieldPosition(event);
         if (!isWithinBattlefield(pos.x, pos.y)) {
             hoveredSlotIndex = -1;
@@ -565,6 +580,8 @@ function setupDefenseInteraction() {
     });
 
     canvas.addEventListener('click', (event) => {
+        if (gameState !== GAME_STATES.PLAYING) return;
+
         const pos = getBattlefieldPosition(event);
         if (!isWithinBattlefield(pos.x, pos.y)) return;
 
@@ -898,6 +915,18 @@ function updateTimerHUD() {
     timerEl.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+function setGameState(nextState) {
+    gameState = nextState;
+
+    const pauseBtn = document.getElementById('pauseBtn');
+    if (pauseBtn) {
+        pauseBtn.textContent = gameState === GAME_STATES.PAUSED ? 'Resume' : 'Pause';
+        pauseBtn.disabled = gameState === GAME_STATES.WON || gameState === GAME_STATES.LOST || gameState === GAME_STATES.MENU;
+    }
+
+    setNextLevelButtonVisible(gameState === GAME_STATES.WON && currentLevel === 1);
+}
+
 function resetLevel(level = currentLevel) {
     currentLevel = level;
     currentWave = 1;
@@ -917,7 +946,7 @@ function resetLevel(level = currentLevel) {
     meteorsIntercepted = 0;
     defensesPlacedByPlayer = 0;
     switchesToggledByPlayer = 0;
-    gameState = 'playing';
+    setGameState(GAME_STATES.PLAYING);
 
     updateScoreHUD();
     updateHealthHUD();
@@ -926,10 +955,6 @@ function resetLevel(level = currentLevel) {
     updateWaveHUD();
     updateRemainingMeteorsHUD();
     updateActiveDefensesHUD();
-    setNextLevelButtonVisible(false);
-
-    const pauseBtn = document.getElementById('pauseBtn');
-    if (pauseBtn) pauseBtn.textContent = 'Pause';
 
     meteors = [];
     interceptionEffects = [];
@@ -969,8 +994,7 @@ function checkCollisions() {
                 updateScoreHUD();
                 updateRemainingMeteorsHUD();
                 if (meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget) {
-                    gameState = 'won';
-                    setNextLevelButtonVisible(currentLevel === 1);
+                    setGameState(GAME_STATES.WON);
                 }
                 break;
             }
@@ -979,7 +1003,7 @@ function checkCollisions() {
 }
 
 function update(deltaTime) {
-    if (gameState !== 'playing') return;
+    if (gameState !== GAME_STATES.PLAYING) return;
 
     const dt = Math.min(deltaTime, 50) / 1000;
 
@@ -990,8 +1014,7 @@ function update(deltaTime) {
     timeRemaining = Math.max(0, timeRemaining - dt);
     updateTimerHUD();
     if (timeRemaining <= 0) {
-        gameState = meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget ? 'won' : 'lost';
-        setNextLevelButtonVisible(gameState === 'won' && currentLevel === 1);
+        setGameState(meteorsIntercepted >= LEVEL_CONFIG.objectiveTarget ? GAME_STATES.WON : GAME_STATES.LOST);
         return;
     }
 
@@ -1037,7 +1060,7 @@ function update(deltaTime) {
             addPlacementFeedback(`BASE HIT! -${damage}%`, meteor.x, PROTECTED_AREA.y - 8, '#ff6b6b');
 
             if (baseHealth <= 0) {
-                gameState = 'lost';
+                setGameState(GAME_STATES.LOST);
                 return;
             }
         }
@@ -1128,8 +1151,29 @@ function draw() {
     // Guided gameplay instructions panel
     drawGameplayGuide();
 
-    if (gameState === 'won' || gameState === 'lost') {
-        const won = gameState === 'won';
+    if (gameState === GAME_STATES.MENU || gameState === GAME_STATES.PAUSED) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(7, 10, 20, 0.65)';
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        ctx.fillStyle = '#7cc4ff';
+        ctx.font = 'bold 30px Segoe UI, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+            gameState === GAME_STATES.MENU ? 'METEOR DEFENSE' : 'PAUSED',
+            CANVAS_WIDTH / 2,
+            CANVAS_HEIGHT / 2 - 12
+        );
+        ctx.fillStyle = '#dbe7ff';
+        ctx.font = '15px Segoe UI, Arial, sans-serif';
+        ctx.fillText(
+            gameState === GAME_STATES.MENU ? 'Click Start Wave to begin.' : 'Click Resume to continue.',
+            CANVAS_WIDTH / 2,
+            CANVAS_HEIGHT / 2 + 20
+        );
+        ctx.restore();
+    } else if (gameState === GAME_STATES.WON || gameState === GAME_STATES.LOST) {
+        const won = gameState === GAME_STATES.WON;
         ctx.save();
         ctx.fillStyle = 'rgba(7, 10, 20, 0.76)';
         ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
