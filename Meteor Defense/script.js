@@ -12,6 +12,9 @@ const DEFENSE_SLOT_COUNT = 6;
 let lastTime = 0;
 let stars = [];
 let meteors = [];
+let defenseSlots = [];
+let defenseUnits = [];
+let selectedDefenseType = 'turret';
 let spawnTimer = 0;
 const METEOR_SPAWN_INTERVAL = 1200; // ms
 
@@ -83,27 +86,171 @@ function drawDefenseZone() {
     ctx.stroke();
 
     // Defense placement slots
+    for (const slot of defenseSlots) {
+        ctx.fillStyle = slot.occupied ? '#19294a' : '#14203b';
+        ctx.fillRect(slot.x, slot.y, slot.width, slot.height);
+
+        ctx.strokeStyle = slot.occupied ? '#6c93d6' : '#4a6ba8';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(slot.x, slot.y, slot.width, slot.height);
+
+        if (!slot.occupied) {
+            ctx.fillStyle = '#6f8ec4';
+            ctx.font = '11px Segoe UI, Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`SLOT ${slot.index + 1}`, slot.centerX, slot.centerY);
+        }
+    }
+}
+
+function createDefenseSlots() {
+    const zoneX = BATTLEFIELD_PADDING;
+    const zoneWidth = CANVAS_WIDTH - BATTLEFIELD_PADDING * 2;
     const slotWidth = 76;
     const slotHeight = 46;
     const spacing = (zoneWidth - DEFENSE_SLOT_COUNT * slotWidth) / (DEFENSE_SLOT_COUNT + 1);
     const slotY = DEFENSE_ZONE_Y + (DEFENSE_ZONE_HEIGHT - slotHeight) / 2;
 
+    const slots = [];
     for (let i = 0; i < DEFENSE_SLOT_COUNT; i++) {
-        const slotX = zoneX + spacing + i * (slotWidth + spacing);
-
-        ctx.fillStyle = '#14203b';
-        ctx.fillRect(slotX, slotY, slotWidth, slotHeight);
-
-        ctx.strokeStyle = '#4a6ba8';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(slotX, slotY, slotWidth, slotHeight);
-
-        ctx.fillStyle = '#6f8ec4';
-        ctx.font = '11px Segoe UI, Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`SLOT ${i + 1}`, slotX + slotWidth / 2, slotY + slotHeight / 2);
+        const x = zoneX + spacing + i * (slotWidth + spacing);
+        slots.push({
+            index: i,
+            x,
+            y: slotY,
+            width: slotWidth,
+            height: slotHeight,
+            centerX: x + slotWidth / 2,
+            centerY: slotY + slotHeight / 2,
+            occupied: false
+        });
     }
+    return slots;
+}
+
+function createDefenseUnit(type, slot) {
+    return {
+        type,
+        slotIndex: slot.index,
+        x: slot.centerX,
+        y: slot.centerY,
+        active: true,
+        state: 'active', // 'idle' | 'active' | 'cooldown' | 'disabled'
+        angle: -Math.PI / 2,
+        range: type === 'laser' ? 260 : type === 'turret' ? 200 : 120
+    };
+}
+
+function placeDefenseUnit(type, slotIndex) {
+    const slot = defenseSlots[slotIndex];
+    if (!slot || slot.occupied) return null;
+
+    const unit = createDefenseUnit(type, slot);
+    slot.occupied = true;
+    defenseUnits.push(unit);
+    return unit;
+}
+
+function getDefenseStateColors(unit) {
+    if (!unit.active || unit.state === 'disabled') {
+        return { base: '#3d4659', accent: '#6b768c', glow: 'rgba(107, 118, 140, 0.2)' };
+    }
+    if (unit.state === 'cooldown') {
+        return { base: '#4a3d28', accent: '#f0ad4e', glow: 'rgba(240, 173, 78, 0.35)' };
+    }
+    if (unit.state === 'idle') {
+        return { base: '#27426b', accent: '#7cc4ff', glow: 'rgba(124, 196, 255, 0.25)' };
+    }
+    // 'active'
+    return { base: '#244f7a', accent: '#4deeea', glow: 'rgba(77, 238, 234, 0.45)' };
+}
+
+function drawDefenseUnit(unit) {
+    const colors = getDefenseStateColors(unit);
+
+    ctx.save();
+    ctx.translate(unit.x, unit.y);
+
+    // Activation glow
+    ctx.fillStyle = colors.glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Base platform
+    ctx.fillStyle = colors.base;
+    ctx.strokeStyle = colors.accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (unit.type === 'turret') {
+        ctx.rotate(unit.angle);
+        ctx.fillStyle = colors.accent;
+        ctx.fillRect(0, -3, 18, 6);
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (unit.type === 'laser') {
+        ctx.rotate(unit.angle);
+        ctx.strokeStyle = colors.accent;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, -4);
+        ctx.lineTo(18, -4);
+        ctx.moveTo(0, 4);
+        ctx.lineTo(18, 4);
+        ctx.stroke();
+    } else if (unit.type === 'shield') {
+        ctx.strokeStyle = colors.accent;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+    }
+
+    ctx.restore();
+}
+
+function setupDefenseInteraction() {
+    const defenseButtons = document.querySelectorAll('.defense-btn');
+    defenseButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            defenseButtons.forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            selectedDefenseType = btn.dataset.defense;
+        });
+    });
+
+    canvas.addEventListener('click', (event) => {
+        const rect = canvas.getBoundingClientRect();
+        const clickX = (event.clientX - rect.left) * (CANVAS_WIDTH / rect.width);
+        const clickY = (event.clientY - rect.top) * (CANVAS_HEIGHT / rect.height);
+
+        for (const slot of defenseSlots) {
+            const insideSlot =
+                clickX >= slot.x &&
+                clickX <= slot.x + slot.width &&
+                clickY >= slot.y &&
+                clickY <= slot.y + slot.height;
+
+            if (insideSlot) {
+                if (!slot.occupied) {
+                    placeDefenseUnit(selectedDefenseType, slot.index);
+                } else {
+                    const unit = defenseUnits.find((u) => u.slotIndex === slot.index);
+                    if (unit) {
+                        unit.active = !unit.active;
+                        unit.state = unit.active ? 'active' : 'disabled';
+                    }
+                }
+                break;
+            }
+        }
+    });
 }
 
 function createMeteorVertices(radius) {
@@ -290,6 +437,9 @@ function draw() {
     }
 
     drawDefenseZone();
+    for (const unit of defenseUnits) {
+        drawDefenseUnit(unit);
+    }
     drawBattlefieldBoundaries();
 }
 
@@ -309,6 +459,12 @@ function initGame() {
 
     configureCanvasProperties();
     stars = createStars(80);
+    defenseSlots = createDefenseSlots();
+    defenseUnits = [];
+    placeDefenseUnit('turret', 1);
+    placeDefenseUnit('shield', 4);
+    setupDefenseInteraction();
+
     meteors = [];
     for (let i = 0; i < 3; i++) {
         spawnMeteor();
