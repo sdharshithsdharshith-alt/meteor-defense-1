@@ -18,6 +18,12 @@ const LEVEL_CONFIG = {
     objectiveTarget: 5
 };
 
+const WAVE_CONFIGS = [
+    { wave: 1, meteorCount: 3, spawnInterval: 1800, speedBoost: 0 },
+    { wave: 2, meteorCount: 5, spawnInterval: 1400, speedBoost: 15 },
+    { wave: 3, meteorCount: 7, spawnInterval: 1100, speedBoost: 30 }
+];
+
 const LEVEL_1_STARTER_METEORS = [
     { startX: 160, targetSlotIndex: 0, speed: 65, radius: 18 },
     { startX: 400, targetSlotIndex: 2, speed: 70, radius: 20 },
@@ -49,6 +55,8 @@ let hoveredSlotIndex = -1;
 let score = 0;
 let baseHealth = 100;
 let currentLevel = 1;
+let currentWave = 1;
+let waveMeteorsSpawned = 0;
 let credits = LEVEL_CONFIG.initialCredits;
 let creditsSpent = 0;
 let timeRemaining = LEVEL_CONFIG.durationSeconds;
@@ -606,7 +614,10 @@ function spawnMeteor(preset = null) {
     const dx = targetX - startX;
     const dy = targetY - startY;
     const distance = Math.hypot(dx, dy);
-    const speed = preset ? preset.speed : 65 + Math.random() * 45; // pixels per second
+    const waveConfig = WAVE_CONFIGS[Math.min(currentWave - 1, WAVE_CONFIGS.length - 1)];
+    const speed = preset
+        ? preset.speed
+        : 65 + Math.random() * 45 + waveConfig.speedBoost; // pixels per second
 
     const meteor = {
         x: startX,
@@ -626,6 +637,16 @@ function spawnMeteor(preset = null) {
     meteor.trajectory = calculateTrajectory(meteor);
     meteors.push(meteor);
     meteorsSpawned += 1;
+    waveMeteorsSpawned += 1;
+}
+
+function startNextWave() {
+    if (currentWave >= WAVE_CONFIGS.length) return;
+    currentWave += 1;
+    waveMeteorsSpawned = 0;
+    spawnTimer = 0;
+    updateWaveHUD();
+    addPlacementFeedback(`WAVE ${currentWave} INCOMING!`, CANVAS_WIDTH / 2, BATTLEFIELD_PADDING + 52, '#ffd166');
 }
 
 function calculateTrajectory(meteor) {
@@ -816,7 +837,7 @@ function updateHealthHUD() {
 function updateWaveHUD() {
     const waveEl = document.getElementById('waveValue');
     if (waveEl) {
-        waveEl.textContent = currentLevel;
+        waveEl.textContent = `L${currentLevel}-W${currentWave}`;
     }
 }
 
@@ -839,6 +860,8 @@ function updateTimerHUD() {
 
 function resetLevel(level = currentLevel) {
     currentLevel = level;
+    currentWave = 1;
+    waveMeteorsSpawned = 0;
     score = level === 1 ? 0 : score;
     baseHealth = 100;
     credits = level === 1 ? LEVEL_CONFIG.initialCredits : 100; // Stricter resource limit for Level 2
@@ -923,10 +946,21 @@ function update(deltaTime) {
         return;
     }
 
+    const waveConfig = WAVE_CONFIGS[Math.min(currentWave - 1, WAVE_CONFIGS.length - 1)];
     spawnTimer += deltaTime;
-    if (spawnTimer >= LEVEL_CONFIG.spawnInterval && meteorsSpawned < LEVEL_CONFIG.maxMeteors) {
+    if (
+        spawnTimer >= waveConfig.spawnInterval &&
+        waveMeteorsSpawned < waveConfig.meteorCount &&
+        meteorsSpawned < LEVEL_CONFIG.maxMeteors
+    ) {
         spawnMeteor();
         spawnTimer = 0;
+    } else if (
+        waveMeteorsSpawned >= waveConfig.meteorCount &&
+        meteors.length === 0 &&
+        currentWave < WAVE_CONFIGS.length
+    ) {
+        startNextWave();
     }
 
     const meteorSpeedFactor = isSwitchActive('slow_field') ? 0.55 : 1;
