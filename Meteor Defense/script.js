@@ -24,6 +24,12 @@ const LEVEL_1_STARTER_METEORS = [
     { startX: 640, targetSlotIndex: 5, speed: 65, radius: 18 }
 ];
 
+const LEVEL_2_STARTER_METEORS = [
+    { startX: 80, targetSlotIndex: 4, speed: 95, radius: 18 },
+    { startX: 720, targetSlotIndex: 1, speed: 95, radius: 18 },
+    { startX: 400, targetSlotIndex: 3, speed: 105, radius: 22 }
+];
+
 const DEFENSE_COSTS = {
     turret: 50,
     laser: 100,
@@ -75,12 +81,32 @@ function configureCanvasProperties() {
 
 function drawBattlefieldBackground() {
     const skyGradient = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
-    skyGradient.addColorStop(0, '#070b19');
-    skyGradient.addColorStop(0.75, '#101935');
-    skyGradient.addColorStop(1, '#1a2342');
+    if (currentLevel >= 2) {
+        skyGradient.addColorStop(0, '#140819');
+        skyGradient.addColorStop(0.75, '#1f1233');
+        skyGradient.addColorStop(1, '#261a42');
+    } else {
+        skyGradient.addColorStop(0, '#070b19');
+        skyGradient.addColorStop(0.75, '#101935');
+        skyGradient.addColorStop(1, '#1a2342');
+    }
 
     ctx.fillStyle = skyGradient;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    // Subtle tactical grid for Level 2 battlefield layout
+    if (currentLevel >= 2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(124, 196, 255, 0.06)';
+        ctx.lineWidth = 1;
+        for (let x = BATTLEFIELD_PADDING + 80; x < CANVAS_WIDTH - BATTLEFIELD_PADDING; x += 80) {
+            ctx.beginPath();
+            ctx.moveTo(x, BATTLEFIELD_PADDING);
+            ctx.lineTo(x, DEFENSE_ZONE_Y);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
 
     // Distant stars in the central meteor activity zone
     for (const star of stars) {
@@ -472,9 +498,6 @@ function setupDefenseInteraction() {
     const nextLevelBtn = document.getElementById('nextLevelBtn');
     if (nextLevelBtn) {
         nextLevelBtn.addEventListener('click', () => {
-            LEVEL_CONFIG.objectiveTarget = 8;
-            LEVEL_CONFIG.maxMeteors = 12;
-            LEVEL_CONFIG.spawnInterval = 1500;
             resetLevel(2);
         });
     }
@@ -559,8 +582,15 @@ function spawnMeteor(preset = null) {
     const minX = BATTLEFIELD_PADDING + radius;
     const maxX = CANVAS_WIDTH - BATTLEFIELD_PADDING - radius;
 
-    const startX = preset ? preset.startX : minX + Math.random() * (maxX - minX);
-    const startY = BATTLEFIELD_PADDING - radius;
+    let startX = preset ? preset.startX : minX + Math.random() * (maxX - minX);
+    let startY = BATTLEFIELD_PADDING - radius;
+
+    // Level 2 introduces upper-flank spawning positions for steeper diagonal trajectories
+    if (!preset && currentLevel >= 2 && Math.random() < 0.4) {
+        const fromLeft = Math.random() < 0.5;
+        startX = fromLeft ? BATTLEFIELD_PADDING - radius : CANVAS_WIDTH - BATTLEFIELD_PADDING + radius;
+        startY = BATTLEFIELD_PADDING + 30 + Math.random() * 120;
+    }
 
     const targetSlot = preset && defenseSlots[preset.targetSlotIndex];
     const targetX = targetSlot ? targetSlot.centerX : minX + Math.random() * (maxX - minX);
@@ -803,8 +833,12 @@ function resetLevel(level = currentLevel) {
     currentLevel = level;
     score = level === 1 ? 0 : score;
     baseHealth = 100;
-    credits = level === 1 ? LEVEL_CONFIG.initialCredits : credits + 100;
-    timeRemaining = LEVEL_CONFIG.durationSeconds;
+    credits = level === 1 ? LEVEL_CONFIG.initialCredits : 100; // Stricter resource limit for Level 2
+    timeRemaining = level === 1 ? 60 : 55;
+    LEVEL_CONFIG.objectiveTarget = level === 1 ? 5 : 8;
+    LEVEL_CONFIG.maxMeteors = level === 1 ? 8 : 12;
+    LEVEL_CONFIG.spawnInterval = level === 1 ? 2000 : 1400;
+
     meteorsSpawned = 0;
     meteorsIntercepted = 0;
     defensesPlacedByPlayer = 0;
@@ -824,10 +858,10 @@ function resetLevel(level = currentLevel) {
     interceptionEffects = [];
     placementFeedbacks = [];
     spawnTimer = 0;
-
     environmentalSwitches = level >= 2 ? createEnvironmentalSwitches() : [];
 
-    for (const preset of LEVEL_1_STARTER_METEORS) {
+    const starterMeteors = level >= 2 ? LEVEL_2_STARTER_METEORS : LEVEL_1_STARTER_METEORS;
+    for (const preset of starterMeteors) {
         spawnMeteor(preset);
     }
 }
@@ -985,7 +1019,7 @@ function draw() {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-        `Level 1 Objective: Intercept ${meteorsIntercepted}/${LEVEL_CONFIG.objectiveTarget} meteors`,
+        `Level ${currentLevel} Objective: Intercept ${meteorsIntercepted}/${LEVEL_CONFIG.objectiveTarget} meteors`,
         BATTLEFIELD_PADDING + 18,
         BATTLEFIELD_PADDING + 22
     );
