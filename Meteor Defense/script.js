@@ -336,6 +336,11 @@ function setupDefenseInteraction() {
         });
     });
 
+    const startBtn = document.getElementById('startBtn');
+    if (startBtn) {
+        startBtn.addEventListener('click', resetLevel);
+    }
+
     canvas.addEventListener('mousemove', (event) => {
         const pos = getBattlefieldPosition(event);
         if (!isWithinBattlefield(pos.x, pos.y)) {
@@ -415,7 +420,8 @@ function spawnMeteor() {
         rotation: Math.random() * Math.PI * 2,
         rotationSpeed: (Math.random() - 0.5) * 2.5,
         vertices: createMeteorVertices(radius),
-        trajectory: null
+        trajectory: null,
+        intercepted: false
     };
     meteor.trajectory = calculateTrajectory(meteor);
     meteors.push(meteor);
@@ -575,6 +581,27 @@ function updateDefenseActivation(dt) {
     }
 }
 
+function updateScoreHUD() {
+    const scoreEl = document.getElementById('scoreValue');
+    if (scoreEl) {
+        scoreEl.textContent = score;
+    }
+}
+
+function resetLevel() {
+    score = 0;
+    updateScoreHUD();
+
+    meteors = [];
+    interceptionEffects = [];
+    placementFeedbacks = [];
+    spawnTimer = 0;
+
+    for (let i = 0; i < 3; i++) {
+        spawnMeteor();
+    }
+}
+
 function checkCollisions() {
     for (const unit of defenseUnits) {
         if (!unit.active || unit.state !== 'active' || unit.cooldownTimer > 0) {
@@ -583,9 +610,12 @@ function checkCollisions() {
 
         for (let i = meteors.length - 1; i >= 0; i--) {
             const meteor = meteors[i];
+            if (meteor.intercepted) continue;
+
             const distance = Math.hypot(meteor.x - unit.x, meteor.y - unit.y);
 
             if (distance <= unit.range + meteor.radius) {
+                meteor.intercepted = true;
                 unit.angle = Math.atan2(meteor.y - unit.y, meteor.x - unit.x);
                 addInterceptionEffect(unit, meteor);
                 meteors.splice(i, 1);
@@ -594,8 +624,7 @@ function checkCollisions() {
                 unit.state = 'cooldown';
 
                 score += 10;
-                const scoreEl = document.getElementById('scoreValue');
-                if (scoreEl) scoreEl.textContent = score;
+                updateScoreHUD();
                 break;
             }
         }
@@ -707,6 +736,9 @@ function initGame() {
     placeDefenseUnit('turret', 1);
     placeDefenseUnit('shield', 4);
     setupDefenseInteraction();
+
+    score = 0;
+    updateScoreHUD();
 
     meteors = [];
     for (let i = 0; i < 3; i++) {
