@@ -538,6 +538,11 @@ function setupDefenseInteraction() {
         startBtn.addEventListener('click', () => resetLevel(currentLevel));
     }
 
+    const restartBtn = document.getElementById('restartBtn');
+    if (restartBtn) {
+        restartBtn.addEventListener('click', () => resetLevel(currentLevel));
+    }
+
     const nextLevelBtn = document.getElementById('nextLevelBtn');
     if (nextLevelBtn) {
         nextLevelBtn.addEventListener('click', () => {
@@ -960,6 +965,19 @@ function resetLevel(level = currentLevel) {
     interceptionEffects = [];
     placementFeedbacks = [];
     spawnTimer = 0;
+
+    // Clear previous defense placements and restore original level defenses
+    defenseUnits = [];
+    for (const slot of defenseSlots) {
+        slot.occupied = false;
+        slot.recommended = false;
+    }
+    if (level === 1) {
+        placeDefenseUnit('turret', 1, true);
+        placeDefenseUnit('shield', 4, true);
+    }
+    updateActiveDefensesHUD();
+
     environmentalSwitches = level >= 2 ? createEnvironmentalSwitches() : [];
 
     const starterMeteors = level >= 2 ? LEVEL_2_STARTER_METEORS : LEVEL_1_STARTER_METEORS;
