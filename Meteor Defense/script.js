@@ -150,9 +150,12 @@ function drawBattlefieldBackground() {
         ctx.restore();
     }
 
-    // Distant stars in the central meteor activity zone
-    for (const star of stars) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${star.alpha})`;
+    // Distant stars in the central meteor activity zone (with subtle twinkle)
+    const twinkleTime = performance.now() * 0.002;
+    for (let i = 0; i < stars.length; i++) {
+        const star = stars[i];
+        const alpha = Math.max(0.25, Math.min(1, star.alpha + Math.sin(twinkleTime + i) * 0.15));
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
         ctx.beginPath();
         ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
         ctx.fill();
@@ -467,10 +470,11 @@ function drawDefenseUnit(unit) {
 
     // Active engagement ring when a meteor is in range
     if (unit.active && unit.state === 'active') {
-        ctx.strokeStyle = 'rgba(77, 238, 234, 0.35)';
+        const pulse = 24 + Math.sin(performance.now() * 0.008) * 2.5;
+        ctx.strokeStyle = 'rgba(77, 238, 234, 0.45)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(0, 0, 25, 0, Math.PI * 2);
+        ctx.arc(0, 0, pulse, 0, Math.PI * 2);
         ctx.stroke();
     }
 
