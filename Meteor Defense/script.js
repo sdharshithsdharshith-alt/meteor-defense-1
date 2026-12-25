@@ -9,6 +9,13 @@ const DEFENSE_ZONE_HEIGHT = 84;
 const DEFENSE_ZONE_Y = CANVAS_HEIGHT - DEFENSE_ZONE_HEIGHT - BATTLEFIELD_PADDING;
 const DEFENSE_SLOT_COUNT = 6;
 
+const PROTECTED_AREA = {
+    x: BATTLEFIELD_PADDING,
+    y: DEFENSE_ZONE_Y,
+    width: CANVAS_WIDTH - BATTLEFIELD_PADDING * 2,
+    height: DEFENSE_ZONE_HEIGHT
+};
+
 const LEVEL_CONFIG = {
     level: 1,
     durationSeconds: 60,
@@ -54,6 +61,8 @@ let selectedDefenseType = 'turret';
 let hoveredSlotIndex = -1;
 let score = 0;
 let baseHealth = 100;
+let impactCount = 0;
+let protectedAreaFlash = 0;
 let currentLevel = 1;
 let currentWave = 1;
 let waveMeteorsSpawned = 0;
@@ -143,17 +152,28 @@ function createDefenseSlots() {
     const zoneX = BATTLEFIELD_PADDING;
     const zoneWidth = CANVAS_WIDTH - BATTLEFIELD_PADDING * 2;
 
-    // Designated defense placement background
-    ctx.fillStyle = 'rgba(26, 39, 68, 0.85)';
-    ctx.fillRect(zoneX, DEFENSE_ZONE_Y, zoneWidth, DEFENSE_ZONE_HEIGHT);
+    // Designated defense placement & protected target area
+    ctx.fillStyle = protectedAreaFlash > 0 ? 'rgba(180, 40, 50, 0.45)' : 'rgba(26, 39, 68, 0.85)';
+    ctx.fillRect(PROTECTED_AREA.x, PROTECTED_AREA.y, PROTECTED_AREA.width, PROTECTED_AREA.height);
 
-    // Top boundary separating meteor airspace from defense zone
-    ctx.strokeStyle = '#4e73b8';
-    ctx.lineWidth = 2;
+    // Top boundary separating meteor airspace from protected area
+    ctx.strokeStyle = protectedAreaFlash > 0 ? '#ff6b6b' : '#4e73b8';
+    ctx.lineWidth = protectedAreaFlash > 0 ? 3 : 2;
     ctx.beginPath();
-    ctx.moveTo(zoneX, DEFENSE_ZONE_Y);
-    ctx.lineTo(zoneX + zoneWidth, DEFENSE_ZONE_Y);
+    ctx.moveTo(PROTECTED_AREA.x, PROTECTED_AREA.y);
+    ctx.lineTo(PROTECTED_AREA.x + PROTECTED_AREA.width, PROTECTED_AREA.y);
     ctx.stroke();
+
+    // Protected area status label
+    ctx.fillStyle = baseHealth > 50 ? '#8ea4cc' : '#ff6b6b';
+    ctx.font = 'bold 10px Segoe UI, Arial, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillText(
+        `PROTECTED ZONE  |  HP: ${Math.max(0, baseHealth)}%  |  IMPACTS: ${impactCount}`,
+        PROTECTED_AREA.x + PROTECTED_AREA.width - 10,
+        PROTECTED_AREA.y + 5
+    );
 
     // Defense placement slots
     for (const slot of defenseSlots) {
@@ -864,6 +884,8 @@ function resetLevel(level = currentLevel) {
     waveMeteorsSpawned = 0;
     score = level === 1 ? 0 : score;
     baseHealth = 100;
+    impactCount = 0;
+    protectedAreaFlash = 0;
     credits = level === 1 ? LEVEL_CONFIG.initialCredits : 100; // Stricter resource limit for Level 2
     creditsSpent = 0;
     timeRemaining = level === 1 ? 60 : 55;
@@ -938,6 +960,10 @@ function update(deltaTime) {
 
     const dt = Math.min(deltaTime, 50) / 1000;
 
+    if (protectedAreaFlash > 0) {
+        protectedAreaFlash = Math.max(0, protectedAreaFlash - dt);
+    }
+
     timeRemaining = Math.max(0, timeRemaining - dt);
     updateTimerHUD();
     if (timeRemaining <= 0) {
@@ -972,13 +998,20 @@ function update(deltaTime) {
         meteor.rotation += meteor.rotationSpeed * dt;
         meteor.trajectory = calculateTrajectory(meteor);
 
-        // Handle meteor impact on the protected defense zone (reduced damage if barrier is active)
-        if (meteor.y + meteor.radius >= meteor.targetY) {
+        // Handle meteor impact on the protected area
+        const hitsProtectedArea =
+            meteor.y + meteor.radius >= PROTECTED_AREA.y &&
+            meteor.x >= PROTECTED_AREA.x &&
+            meteor.x <= PROTECTED_AREA.x + PROTECTED_AREA.width;
+
+        if (hitsProtectedArea) {
             meteors.splice(i, 1);
+            impactCount += 1;
+            protectedAreaFlash = 0.35;
             const damage = isSwitchActive('barrier_boost') ? 10 : 25;
             baseHealth = Math.max(0, baseHealth - damage);
             updateHealthHUD();
-            addPlacementFeedback(`BASE HIT! -${damage}%`, meteor.x, DEFENSE_ZONE_Y - 8, '#ff6b6b');
+            addPlacementFeedback(`BASE HIT! -${damage}%`, meteor.x, PROTECTED_AREA.y - 8, '#ff6b6b');
 
             if (baseHealth <= 0) {
                 gameState = 'lost';
