@@ -10,7 +10,14 @@ const DEFENSE_ZONE_Y = CANVAS_HEIGHT - DEFENSE_ZONE_HEIGHT - BATTLEFIELD_PADDING
 const DEFENSE_SLOT_COUNT = 6;
 
 const LEVEL_CONFIG = {
-    durationSeconds: 60
+    durationSeconds: 60,
+    initialCredits: 100
+};
+
+const DEFENSE_COSTS = {
+    turret: 50,
+    laser: 100,
+    shield: 75
 };
 
 let lastTime = 0;
@@ -23,6 +30,7 @@ let interceptionEffects = [];
 let selectedDefenseType = 'turret';
 let hoveredSlotIndex = -1;
 let score = 0;
+let credits = LEVEL_CONFIG.initialCredits;
 let timeRemaining = LEVEL_CONFIG.durationSeconds;
 let gameState = 'playing'; // 'playing' | 'paused' | 'ended'
 let spawnTimer = 0;
@@ -216,9 +224,20 @@ function createDefenseUnit(type, slot) {
     };
 }
 
-function placeDefenseUnit(type, slotIndex) {
+function placeDefenseUnit(type, slotIndex, isFree = false) {
     const slot = defenseSlots[slotIndex];
     if (!slot || slot.occupied) return null;
+
+    const cost = DEFENSE_COSTS[type] ?? 50;
+    if (!isFree && credits < cost) {
+        addPlacementFeedback('INSUFFICIENT CREDITS!', slot.centerX, slot.y - 6, '#ff6b6b');
+        return null;
+    }
+
+    if (!isFree) {
+        credits -= cost;
+        updateCreditsHUD();
+    }
 
     const unit = createDefenseUnit(type, slot);
     slot.occupied = true;
@@ -603,6 +622,13 @@ function updateScoreHUD() {
     }
 }
 
+function updateCreditsHUD() {
+    const creditsEl = document.getElementById('creditsValue');
+    if (creditsEl) {
+        creditsEl.textContent = credits;
+    }
+}
+
 function updateTimerHUD() {
     const timerEl = document.getElementById('timerValue');
     if (!timerEl) return;
@@ -615,9 +641,11 @@ function updateTimerHUD() {
 
 function resetLevel() {
     score = 0;
+    credits = LEVEL_CONFIG.initialCredits;
     timeRemaining = LEVEL_CONFIG.durationSeconds;
     gameState = 'playing';
     updateScoreHUD();
+    updateCreditsHUD();
     updateTimerHUD();
 
     const pauseBtn = document.getElementById('pauseBtn');
@@ -790,8 +818,9 @@ function initGame() {
     stars = createStars(80);
     defenseSlots = createDefenseSlots();
     defenseUnits = [];
-    placeDefenseUnit('turret', 1);
-    placeDefenseUnit('shield', 4);
+    placeDefenseUnit('turret', 1, true);
+    placeDefenseUnit('shield', 4, true);
+    updateCreditsHUD();
     setupDefenseInteraction();
 
     score = 0;
