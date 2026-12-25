@@ -136,7 +136,7 @@ function spawnMeteor() {
     const distance = Math.hypot(dx, dy);
     const speed = 70 + Math.random() * 70; // pixels per second
 
-    meteors.push({
+    const meteor = {
         x: startX,
         y: startY,
         radius,
@@ -147,8 +147,62 @@ function spawnMeteor() {
         vy: (dy / distance) * speed,
         rotation: Math.random() * Math.PI * 2,
         rotationSpeed: (Math.random() - 0.5) * 2.5,
-        vertices: createMeteorVertices(radius)
-    });
+        vertices: createMeteorVertices(radius),
+        trajectory: null
+    };
+    meteor.trajectory = calculateTrajectory(meteor);
+    meteors.push(meteor);
+}
+
+function calculateTrajectory(meteor) {
+    const speed = Math.hypot(meteor.vx, meteor.vy) || 1;
+    const dirX = meteor.vx / speed;
+    const dirY = meteor.vy / speed;
+
+    // Predict where the meteor will intersect the defense zone line
+    const remainingY = Math.max(0, DEFENSE_ZONE_Y - meteor.y);
+    const timeToImpact = dirY > 0 ? remainingY / meteor.vy : 0;
+    const predictedX = meteor.x + meteor.vx * timeToImpact;
+
+    return {
+        startX: meteor.x,
+        startY: meteor.y,
+        endX: predictedX,
+        endY: DEFENSE_ZONE_Y,
+        dirX,
+        dirY
+    };
+}
+
+function drawTrajectory(meteor) {
+    const traj = meteor.trajectory;
+    if (!traj) return;
+
+    ctx.save();
+
+    // Dashed prediction line from meteor to predicted impact point
+    ctx.strokeStyle = 'rgba(255, 110, 80, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(traj.startX, traj.startY);
+    ctx.lineTo(traj.endX, traj.endY);
+    ctx.stroke();
+
+    // Clear impact marker at the defense zone boundary
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255, 90, 60, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(traj.endX, traj.endY, 6, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 90, 60, 0.45)';
+    ctx.beginPath();
+    ctx.arc(traj.endX, traj.endY, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
 }
 
 function drawMeteor(meteor) {
@@ -214,6 +268,7 @@ function update(deltaTime) {
         meteor.x += meteor.vx * dt;
         meteor.y += meteor.vy * dt;
         meteor.rotation += meteor.rotationSpeed * dt;
+        meteor.trajectory = calculateTrajectory(meteor);
 
         // Remove meteor once it reaches the defense zone
         if (meteor.y + meteor.radius >= meteor.targetY) {
@@ -225,6 +280,10 @@ function update(deltaTime) {
 function draw() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     drawBattlefieldBackground();
+
+    for (const meteor of meteors) {
+        drawTrajectory(meteor);
+    }
 
     for (const meteor of meteors) {
         drawMeteor(meteor);
